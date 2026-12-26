@@ -1,0 +1,23 @@
+# Maglumat bazasy we ýerli ýazgylar (senagat maglumatlary, hasaplar)
+bilim.db*
+*.bak
+*.log
+
+# AI açary: diňe şu enjamda (git-e girmeýär). Nusga: ai.example.json
+ai.local.json
+
+# E-poçta (SMTP) açary: diňe şu enjamda. Nusga: mail.example.json
+mail.local.json
+
+# Baş ýönetim (owner) e-poçtasy: diňe şu enjamda. Nusga: owner.example.json
+owner.local.json
+
+# Ulanyjylaryň ýüklän faýllary
+uploads/
+
+# Gurallaryň kömekçi bukjalary
+.agents/
+skills-lock.json
+__pycache__/
+*.pyc
+.DS_Store

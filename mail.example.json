@@ -1,0 +1,7 @@
+{
+  "host": "smtp.gmail.com",
+  "port": 587,
+  "user": "siziň@gmail.com",
+  "password": "xxxx xxxx xxxx xxxx",
+  "from": "BILIM Education Center <siziň@gmail.com>"
+}

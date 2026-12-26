@@ -1,0 +1,1329 @@
+<!DOCTYPE html>
+<html lang="tk" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>BILIM Education Center</title>
+<meta name="description" content="BILIM Education Center — Öwren. Ös. Üstünlik gazan.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="BILIM">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script>
+/* viewport meta ýok/ýitirilen bolsa (köne keşirlenen HTML) — derrew goýýarys */
+(function () {
+  var h = document.head;
+  if (!h) return;
+  if (!document.querySelector('meta[name="viewport"]')) {
+    var m = document.createElement('meta');
+    m.setAttribute('name', 'viewport');
+    m.setAttribute('content', 'width=device-width, initial-scale=1.0, viewport-fit=cover');
+    h.appendChild(m);
+  }
+  document.documentElement.classList.add('js');
+})();
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Esasy bölüme geç</a>
+
+<div class="app">
+
+  <!-- ================= SOL SIDEBAR ================= -->
+  <aside class="side" id="side">
+    <div class="side-head">
+      <a class="brand" href="#home" aria-label="BILIM Education Center">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+          <rect x="3" y="3" width="26" height="26" rx="7"/>
+          <path d="M11.5 9.5v13M11.5 9.5h5.2a3.2 3.2 0 0 1 0 6.5h-5.2M11.5 16h5.8a3.2 3.2 0 0 1 0 6.5h-5.8"/>
+        </svg>
+        <span class="brand-text">
+          <span class="brand-name" translate="no">BILIM</span>
+          <span class="brand-sub" translate="no">Education Center</span>
+        </span>
+      </a>
+    </div>
+
+    <label class="search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16.2 16.2 4.3 4.3"/></svg>
+      <input id="global-search" type="search" name="q" autocomplete="off" placeholder="Gözleg…" aria-label="Gözleg">
+    </label>
+
+    <nav class="nav" aria-label="Esasy menýu">
+      <a class="nav-item active" data-view="home" href="#home" aria-current="page">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.8 12 3l9 6.8V20a1 1 0 0 1-1 1h-5.5v-6.5h-5V21H4a1 1 0 0 1-1-1z"/></svg>
+        Baş sahypa
+      </a>
+      <a class="nav-item" id="nav-teacher" data-view="teacher" href="#teacher" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2.5"/><path d="M7 9h7M7 12h4M12 16v4M8 20h8"/></svg>
+        Dolandyryş paneli
+      </a>
+      <a class="nav-item" data-view="courses" href="#courses">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-1.6-4.5-2.2-8-2v14c3.5-.2 6 .4 8 2 2-1.6 4.5-2.2 8-2V4c-3.5-.2-6 .4-8 2z"/><path d="M12 6v14"/></svg>
+        Kurslar
+      </a>
+      <a class="nav-item" data-view="library" href="#library">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h4v16H4zM10 4h4v16h-4z"/><path d="m15.5 5 3.5-1 3.7 15-3.5 1z"/></svg>
+        Kitaphana
+      </a>
+      <a class="nav-item" data-view="exams" href="#exams">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4.5" width="12" height="16.5" rx="2.5"/><path d="M9.5 3h5v3.5h-5zM9.5 11.5h5M9.5 15.5h3.5"/></svg>
+        Synaglar
+      </a>
+      <a class="nav-item" data-view="attendance" href="#attendance">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4.5" width="14" height="16.5" rx="2.5"/><path d="M9.5 3h5v3.5h-5z"/><path d="m9.2 13 2.1 2.1 4-4.4"/></svg>
+        Gatnaşyk
+      </a>
+      <a class="nav-item" data-view="videos" href="#videos">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3.5"/><path d="m10.2 9 5 3-5 3z"/></svg>
+        Wideo sapaklar
+      </a>
+      <a class="nav-item" data-view="ai" href="#ai">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="8" width="14" height="11" rx="3.5"/><path d="M12 4.5V8M9 13h.01M15 13h.01M9.5 16.2h5M2.5 12.5V15M21.5 12.5V15"/></svg>
+        AI kömekçi
+      </a>
+      <a class="nav-item" data-view="chats" href="#chats">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16a1 1 0 0 1 1 1V15a1 1 0 0 1-1 1H9.5L4.5 20V6.5a1 1 0 0 1 1-1z"/><path d="M8 9.5h8M8 12.5h5"/></svg>
+        Çat otagları
+      </a>
+      <a class="nav-item" data-view="map" href="#map">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21c4.5-4 7-7.6 7-11a7 7 0 1 0-14 0c0 3.4 2.5 7 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+        Okuw merkeziniň kartasy
+      </a>
+      <a class="nav-item" data-view="games" href="#games">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="7.5" width="19" height="10" rx="5"/><path d="M7 10.5v4M5 12.5h4M15.5 11h.01M18 13.5h.01"/></svg>
+        Kiçi oyunlar
+      </a>
+      <a class="nav-item" data-view="events" href="#events">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="16" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17"/></svg>
+        Çäreler
+      </a>
+      <a class="nav-item" id="nav-login" data-view="login" href="#login">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4.5h3a2.5 2.5 0 0 1 2.5 2.5v10a2.5 2.5 0 0 1-2.5 2.5h-3"/><path d="M4.5 12H15M11.5 8l4 4-4 4"/></svg>
+        <span id="nav-login-label">Giriş</span>
+      </a>
+    </nav>
+
+    <div class="side-foot">
+      <button class="icon-btn" id="install-btn" type="button" hidden aria-label="Programma hökmünde gurmak" title="Programma hökmünde gurmak">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M5 19h14"/></svg>
+      </button>
+      <button class="icon-btn" id="bell-btn" type="button" aria-label="Bildirişler">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 4 1.5 5.5 2 6.5H4c.5-1 2-2.5 2-6.5z"/><path d="M10 19.5a2 2 0 0 0 4 0"/></svg>
+        <span class="bell-count" id="bell-count" hidden>0</span>
+      </button>
+      <button class="icon-btn theme-btn" id="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Temany üýtget">
+        <svg class="ico-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 3v2.4M12 18.6V21M3 12h2.4M18.6 12H21M5.6 5.6l1.7 1.7M16.7 16.7l1.7 1.7M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7"/></svg>
+        <svg class="ico-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.6A8.6 8.6 0 0 1 9.4 4a8.6 8.6 0 1 0 10.6 10.6z"/></svg>
+      </button>
+      <a class="account" id="account-btn" href="#login" data-view="login">
+        <span class="avatar" id="avatar" aria-hidden="true">?</span>
+        <span class="account-text">
+          <b id="account-name">Myhman</b>
+          <small id="account-sub">Giriş ediň</small>
+        </span>
+      </a>
+    </div>
+  </aside>
+
+  <div class="main-wrap">
+    <header class="mobi-bar">
+      <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-haspopup="dialog" aria-label="Ähli bölümler">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+      <span class="mobi-title" id="mobi-title">BILIM</span>
+      <button class="icon-btn" id="install-btn-mobi" type="button" hidden aria-label="Programma hökmünde gurmak" title="Programma hökmünde gurmak">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M5 19h14"/></svg>
+      </button>
+      <button class="icon-btn theme-btn" id="theme-toggle-mobi" type="button" role="switch" aria-checked="false" aria-label="Temany üýtget">
+        <svg class="ico-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 3v2.4M12 18.6V21M3 12h2.4M18.6 12H21M5.6 5.6l1.7 1.7M16.7 16.7l1.7 1.7M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7"/></svg>
+        <svg class="ico-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.6A8.6 8.6 0 0 1 9.4 4a8.6 8.6 0 1 0 10.6 10.6z"/></svg>
+      </button>
+      <a class="mobi-account" href="#login" data-view="login" aria-label="Giriş">
+        <span class="avatar" id="mobi-avatar" aria-hidden="true">?</span>
+        <span class="mobi-account-label" id="mobi-account-label">Giriş</span>
+      </a>
+    </header>
+
+    <main class="main" id="main">
+      <div class="view-sweep" aria-hidden="true"></div>
+
+      <!-- ================= GIRIŞ ================= -->
+      <section class="view" id="view-login">
+        <header class="auth-head">
+          <a class="brand" href="#home" data-view="home" aria-label="BILIM Education Center — Baş sahypa">
+            <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+              <rect x="3" y="3" width="26" height="26" rx="7"/>
+              <path d="M11.5 9.5v13M11.5 9.5h5.2a3.2 3.2 0 0 1 0 6.5h-5.2M11.5 16h5.8a3.2 3.2 0 0 1 0 6.5h-5.8"/>
+            </svg>
+            <span class="brand-text">
+              <span class="brand-name" translate="no">BILIM</span>
+              <span class="brand-sub" translate="no">Education Center</span>
+            </span>
+          </a>
+          <div class="auth-tools">
+            <button class="icon-btn theme-btn" id="theme-toggle-login" type="button" aria-label="Temany üýtget">
+              <svg class="ico-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 3v2.4M12 18.6V21M3 12h2.4M18.6 12H21M5.6 5.6l1.7 1.7M16.7 16.7l1.7 1.7M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7"/></svg>
+              <svg class="ico-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.6A8.6 8.6 0 0 1 9.4 4a8.6 8.6 0 1 0 10.6 10.6z"/></svg>
+            </button>
+            <a class="btn ghost sm" href="#home" data-view="home">Baş sahypa</a>
+          </div>
+        </header>
+
+        <div class="login-grid" id="login-grid">
+          <div class="card login-card">
+            <h1>Giriş</h1>
+            <p class="sub">Hasabyňa girip öwrenmäge dowam et.</p>
+            <form id="login-form" novalidate>
+              <div class="field">
+                <label for="login-mail">E-poçta ýa-da ID</label>
+                <input id="login-mail" name="identifier" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="at@bilim.tm ýa-da 2026xxxxxx" aria-describedby="err-login-mail">
+                <p class="err" id="err-login-mail" aria-live="polite"></p>
+              </div>
+              <div class="field">
+                <label for="login-pass">Parol</label>
+                <input id="login-pass" name="password" type="password" autocomplete="current-password" placeholder="••••••" aria-describedby="err-login-pass">
+                <p class="err" id="err-login-pass" aria-live="polite"></p>
+              </div>
+              <fieldset class="role-pick">
+                <legend>Kim bolup girýärsiňiz?</legend>
+                <label class="role-opt">
+                  <input type="radio" name="role" value="student" checked>
+                  <span>Okuwçy</span>
+                </label>
+                <label class="role-opt">
+                  <input type="radio" name="role" value="teacher">
+                  <span>Mugallym</span>
+                </label>
+                <label class="role-opt">
+                  <input type="radio" name="role" value="admin">
+                  <span>Ýönetim</span>
+                </label>
+              </fieldset>
+              <div class="field" id="login-access-field" hidden>
+                <label for="login-access">Access code</label>
+                <input id="login-access" name="accessCode" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="BILIM-XXXX-XXXX" aria-describedby="err-login-access">
+                <p class="err" id="err-login-access" aria-live="polite"></p>
+              </div>
+              <button class="link-btn" type="button" id="login-access-toggle" hidden>Access code-yňyz barmy? Kod bilen gir</button>
+              <div class="form-foot">
+                <button class="btn primary" type="submit">Gir</button>
+              </div>
+            </form>
+            <div class="oauth">
+              <p class="oauth-sep"><span>ýa-da</span></p>
+              <div class="oauth-btns">
+                <button class="btn ghost oauth-btn" type="button" data-oauth="google" aria-label="Google bilen girmek (tiz ýakynda)">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.2c0-.7-.1-1.3-.2-1.9H12v3.6h5a4.3 4.3 0 0 1-1.9 2.8v2.3h3.1c1.8-1.7 2.8-4.1 2.8-6.8z"/><path d="M12 21c2.6 0 4.7-.9 6.2-2.3l-3-2.3c-.8.6-1.9.9-3.2.9-2.5 0-4.6-1.7-5.4-3.9H3.5v2.4A9 9 0 0 0 12 21z"/><path d="M6.6 13.4a5.4 5.4 0 0 1 0-3.4V7.6H3.5a9 9 0 0 0 0 8l3.1-2.2z"/><path d="M12 6.6c1.4 0 2.7.5 3.7 1.4l2.8-2.8A9 9 0 0 0 3.5 7.6L6.6 10c.8-2.2 2.9-3.4 5.4-3.4z"/></svg>
+                  Google
+                </button>
+                <button class="btn ghost oauth-btn" type="button" data-oauth="microsoft" aria-label="Microsoft bilen girmek (tiz ýakynda)">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8"/><rect x="13" y="3" width="8" height="8"/><rect x="3" y="13" width="8" height="8"/><rect x="13" y="13" width="8" height="8"/></svg>
+                  Microsoft
+                </button>
+              </div>
+              <p class="oauth-sep"><span>ýa-da QR kod</span></p>
+              <button class="btn ghost oauth-btn oauth-qr" type="button" id="qr-login-btn" aria-label="QR kod okadyp girmek">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M5.5 5.5h2v2h-2zM16.5 5.5h2v2h-2zM5.5 16.5h2v2h-2zM14 14h3v3h-3zM19 14h2M19 17h2M14 20h3M19 20h2"/></svg>
+                QR kod bilen gir
+              </button>
+              <p class="login-note">Google we Microsoft bilen giriş tiz ýakynda elýeterli bolar. Access code-yňyzy QR koddan okadyp, kod meýdançasyna geçirip bilersiňiz.</p>
+            </div>
+            <p class="login-note" id="login-hint">Okuwçy kodsuz hasap açyp bilýär. Mugallym we Ýönetim üçin access code gerek (Baş ýönetim üçin gerek däl). E-poçta ýa-da IDňyz (2026xxxxxx) bilen girip bilersiňiz.</p>
+
+            <!-- E-poçta tassyklaýyş kody (2-nji ädim) -->
+            <div class="login-code" id="login-code-step" hidden>
+              <h2>E-poçtaňyzy tassyklaň</h2>
+              <p class="login-note">6 sanly kod <b id="login-code-mail"></b> salgysyna iberildi. Kod 10 minutdan soň güýjüni ýitirýär.</p>
+              <form id="login-code-form" novalidate>
+                <div class="field">
+                  <label for="login-code">Tassyklaýyş kody</label>
+                  <input id="login-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••" aria-describedby="err-login-code">
+                  <p class="err" id="err-login-code" aria-live="polite"></p>
+                </div>
+                <div class="form-foot">
+                  <button class="btn primary" type="submit">Tassykla we gir</button>
+                  <button class="btn ghost" type="button" id="login-code-resend">Kody täzeden iber</button>
+                  <button class="btn ghost" type="button" id="login-code-back">Yzyna</button>
+                </div>
+              </form>
+              <p class="login-note" id="login-code-hint" aria-live="polite"></p>
+            </div>
+          </div>
+          <div class="login-art">
+            <figure class="plate">
+              <picture>
+                <img src="img/photo-d183-960.jpg"
+                     srcset="img/photo-d183-500.jpg 500w, img/photo-d183-960.jpg 960w, img/photo-d183.jpg 1280w"
+                     sizes="(max-width: 900px) 100vw, 420px"
+                     width="1280" height="853" loading="lazy" decoding="async"
+                     alt="Açyk boş depder, gyzyl ýazgy lentasy we sahypalaryň üstünde ýatan galam.">
+              </picture>
+            </figure>
+            <figure class="fig draw" data-draw aria-hidden="true">
+              <svg viewBox="0 0 240 120" fill="none">
+                <rect data-ln pathLength="1" x="14" y="18" width="118" height="78" rx="8"/>
+                <rect data-ln pathLength="1" class="ln-blue" x="26" y="32" width="30" height="36" rx="6"/>
+                <path data-ln pathLength="1" class="ln-blue" d="M66 36h50M66 48h38M66 60h46"/>
+                <path data-ln pathLength="1" d="M26 80h94"/>
+                <circle data-ln pathLength="1" class="ln-blue" cx="186" cy="42" r="14"/>
+                <path data-ln pathLength="1" class="ln-blue" d="M186 56v34M186 90h12M186 78h9"/>
+              </svg>
+            </figure>
+          </div>
+        </div>
+
+        <div class="account-panel" id="login-done" hidden>
+          <div class="card acc-head">
+            <span class="avatar big" id="login-avatar" aria-hidden="true">B</span>
+            <div class="acc-id">
+              <h2 id="login-hello">Hoş geldiňiz!</h2>
+              <p class="acc-mail" id="acc-mail"></p>
+              <p class="role-line">ID: <b id="acc-code-top" translate="no">—</b> · Rol: <b id="role-label">Okuwçy</b> · <span id="acc-created"></span></p>
+            </div>
+            <div class="acc-actions">
+              <a class="btn primary sm" href="#home" data-view="home">Baş sahypa</a>
+              <button class="btn ghost sm" id="logout-btn" type="button">Çykyş</button>
+            </div>
+          </div>
+
+          <div class="acc-stats" id="acc-stats"></div>
+
+          <div class="acc-grid">
+            <section class="card acc-block">
+              <h3>Ulanyjy ID</h3>
+              <p class="empty-hint">E-poçta ýerine şu ID bilen hem girip bilersiňiz.</p>
+              <div class="id-row">
+                <b class="id-code" id="acc-code" translate="no">—</b>
+                <button class="btn ghost sm" type="button" id="acc-code-copy">Kopiýa</button>
+              </div>
+              <p class="empty-hint">Rol diňe «Dolandyryş paneli»nden üýtgedilýär.</p>
+            </section>
+
+            <section class="card acc-block">
+              <h3>Adyňy üýtgetmek</h3>
+              <form id="name-form" novalidate>
+                <div class="field">
+                  <label for="acc-name">Görkeziljek adyňyz</label>
+                  <input id="acc-name" type="text" autocomplete="name" placeholder="Merdan" aria-describedby="err-acc-name">
+                  <p class="err" id="err-acc-name" aria-live="polite"></p>
+                </div>
+                <div class="form-foot"><button class="btn primary sm" type="submit">Ýatda sakla</button></div>
+              </form>
+            </section>
+          </div>
+
+          <section class="card acc-block">
+            <h3>Meniň kurslarym</h3>
+            <div class="my-courses" id="acc-courses"></div>
+          </section>
+
+          <section class="card acc-block">
+            <h3>Meniň kolleksiýam</h3>
+            <div class="acc-books" id="acc-books"></div>
+          </section>
+        </div>
+      </section>
+
+      <!-- ================= HOŞ GELDIŇIZ (täze hasap) ================= -->
+      <section class="view" id="view-welcome">
+        <header class="auth-head">
+          <a class="brand" href="#home" data-view="home" aria-label="BILIM Education Center — Baş sahypa">
+            <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+              <rect x="3" y="3" width="26" height="26" rx="7"/>
+              <path d="M11.5 9.5v13M11.5 9.5h5.2a3.2 3.2 0 0 1 0 6.5h-5.2M11.5 16h5.8a3.2 3.2 0 0 1 0 6.5h-5.8"/>
+            </svg>
+            <span class="brand-text">
+              <span class="brand-name" translate="no">BILIM</span>
+              <span class="brand-sub" translate="no">Education Center</span>
+            </span>
+          </a>
+          <div class="auth-tools">
+            <button class="icon-btn theme-btn" id="theme-toggle-welcome" type="button" aria-label="Temany üýtget">
+              <svg class="ico-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 3v2.4M12 18.6V21M3 12h2.4M18.6 12H21M5.6 5.6l1.7 1.7M16.7 16.7l1.7 1.7M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7"/></svg>
+              <svg class="ico-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.6A8.6 8.6 0 0 1 9.4 4a8.6 8.6 0 1 0 10.6 10.6z"/></svg>
+            </button>
+          </div>
+        </header>
+
+        <section class="welcome-hero">
+          <span class="pill" id="welcome-pill">Hasabyňyz döredildi</span>
+          <h1 id="welcome-h1">Hoş geldiňiz, <span id="welcome-name">Okuwçy</span>!</h1>
+          <p class="lede" id="welcome-lede">BILIM Education Center — bir portalda öwreniş: kurslar, kitaphanadaky özetler we PDF-ler, wideo sapaklar, synaglar, AI kömekçi we bilelikdäki çat otaglary. Aşakda ähli bölümler gysgaça görkezilen. «Giriş» düwmesi bilen baş sahypa geçiň.</p>
+          <div class="hero-actions">
+            <button class="btn primary" type="button" id="welcome-enter">Giriş</button>
+            <button class="btn ghost" type="button" id="install-btn-welcome" hidden>Programma hökmünde gurmak</button>
+          </div>
+        </section>
+
+        <section class="section">
+          <div class="section-head">
+            <h2>Portalda nämeler bar</h2>
+            <p>Ähli bölümler bir ýerden — saýlaň we başlaň.</p>
+          </div>
+          <div class="tiles welcome-tiles">
+            <div class="tile tile-static">
+              <span class="tile-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 6c-2-1.6-4.5-2.2-8-2v14c3.5-.2 6 .4 8 2 2-1.6 4.5-2.2 8-2V4c-3.5-.2-6 .4-8 2z"/><path d="M12 6v14"/></svg></span>
+              <b>Kurslar</b><span>23 kurs · 5 kategoriýa</span>
+            </div>
+            <div class="tile tile-static">
+              <span class="tile-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4h4v16H4zM10 4h4v16h-4z"/><path d="m15.5 5 3.5-1 3.7 15-3.5 1z"/></svg></span>
+              <b>Kitaphana</b><span>16 kitap · özet + PDF</span>
+            </div>
+            <div class="tile tile-static">
+              <span class="tile-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="6" y="4.5" width="12" height="16.5" rx="2.5"/><path d="M9.5 3h5v3.5h-5zM9.5 11.5h5M9.5 15.5h3.5"/></svg></span>
+              <b>Synaglar</b><span>10 soragly test</span>
+            </div>
+            <div class="tile tile-static">
+              <span class="tile-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3.5"/><path d="m10.2 9 5 3-5 3z"/></svg></span>
+              <b>Wideo sapaklar</b><span>2 sapak · hakyky pleýer</span>
+            </div>
+            <div class="tile tile-static">
+              <span class="tile-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="8" width="14" height="11" rx="3.5"/><path d="M12 4.5V8M9 13h.01M15 13h.01M9.5 16.2h5"/></svg></span>
+              <b>AI kömekçi</b><span>Soraglara jogap</span>
+            </div>
+            <div class="tile tile-static">
+              <span class="tile-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5.5h16a1 1 0 0 1 1 1V15a1 1 0 0 1-1 1H9.5L4.5 20V6.5a1 1 0 0 1 1-1z"/><path d="M8 9.5h8M8 12.5h5"/></svg></span>
+              <b>Çat otagları</b><span>4 otag · janly söhbet</span>
+            </div>
+            <div class="tile tile-static">
+              <span class="tile-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21c4.5-4 7-7.6 7-11a7 7 0 1 0-14 0c0 3.4 2.5 7 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg></span>
+              <b>Karta</b><span>3 gat · okuw otaglary</span>
+            </div>
+            <div class="tile tile-static">
+              <span class="tile-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="2.5" y="7.5" width="19" height="10" rx="5"/><path d="M7 10.5v4M5 12.5h4M15.5 11h.01M18 13.5h.01"/></svg></span>
+              <b>Kiçi oyunlar</b><span>6 oýun</span>
+            </div>
+            <div class="tile tile-static">
+              <span class="tile-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="16" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17"/></svg></span>
+              <b>Çäreler</b><span>2 waka</span>
+            </div>
+            <div class="tile tile-static">
+              <span class="tile-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="4.5" width="14" height="16.5" rx="2.5"/><path d="M9.5 3h5v3.5h-5z"/><path d="m9.2 13 2.1 2.1 4-4.4"/></svg></span>
+              <b>Gatnaşyk</b><span>Ýoklama · gatnaşyk %</span>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <!-- ================= BAŞ SAHYPA ================= -->
+      <section class="view active" id="view-home">
+        <section class="hero">
+          <div class="hero-copy">
+            <span class="pill">Bilim dünýäsine hoş geldiňiz!</span>
+            <h1>Öwren. Ös.<br>Üstünlik gazan.</h1>
+            <p class="lede">Täze bilimleri öwreniň, başarnyklaryňyzy ösdüriň, geljegiňize maýa goýuň!</p>
+            <div class="hero-actions">
+              <button class="btn primary" type="button" data-goto="courses">Kurslara ýazylmak</button>
+              <button class="btn ghost" type="button" data-goto="library">Has köp öwren</button>
+            </div>
+          </div>
+          <div class="hero-side">
+            <figure class="plate">
+              <img src="img/notebook-desk-1200.webp"
+                   srcset="img/notebook-desk-1200.webp 1200w, img/notebook-desk-1800.webp 1800w"
+                   sizes="(max-width: 900px) 100vw, 420px"
+                   width="1200" height="800" fetchpriority="high" decoding="async"
+                   alt="Ak stoluň üstünde spiral depder, gara galam, kagyz gysgyç we çyzgyç; arka tarapda noutbuk we ak käse.">
+            </figure>
+            <dl class="sheet">
+              <div><dt>Kurs</dt><dd>23</dd></div>
+              <div><dt>Kitap</dt><dd>16</dd></div>
+              <div><dt>Ekran</dt><dd>21</dd></div>
+            </dl>
+          </div>
+        </section>
+
+        <section class="stats auth-only" id="stats">
+          <div class="card continue-card">
+            <div class="ring" aria-hidden="true">
+              <svg viewBox="0 0 64 64" fill="none">
+                <circle class="ring-track" cx="32" cy="32" r="26"/>
+                <circle class="ring-fill" id="ring-fill" cx="32" cy="32" r="26" pathLength="1"/>
+              </svg>
+              <span class="ring-num" id="ring-num">0%</span>
+            </div>
+            <div>
+              <small>Seniň ösüşiň</small>
+              <h3 id="continue-title">Dowam et!</h3>
+              <p id="continue-sub">Her gün täze zat öwren.</p>
+            </div>
+          </div>
+          <div class="card stat">
+            <span class="stat-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 6c-2-1.6-4.5-2.2-8-2v14c3.5-.2 6 .4 8 2 2-1.6 4.5-2.2 8-2V4c-3.5-.2-6 .4-8 2z"/><path d="M12 6v14"/></svg></span>
+            <strong data-stat="lessons">0</strong>
+            <small id="stat-label-lessons">Tamamlanan sapak</small>
+          </div>
+          <div class="card stat">
+            <span class="stat-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 3.6 2.6 5.4 5.9.8-4.3 4.1 1.1 5.9L12 17l-5.3 2.8 1.1-5.9L3.5 9.8l5.9-.8z"/></svg></span>
+            <strong data-stat="xp">0</strong>
+            <small id="stat-label-xp">Toplanan XP</small>
+          </div>
+          <div class="card stat">
+            <span class="stat-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 4h8v4a4 4 0 0 1-8 0z"/><path d="M8 5H5.5v2A3.5 3.5 0 0 0 8 10M16 5h2.5v2A3.5 3.5 0 0 1 16 10"/><path d="M12 12v4M9 20h6M10 16h4"/></svg></span>
+            <strong data-stat="place">#–</strong>
+            <small id="stat-label-place">Reýtingde</small>
+          </div>
+        </section>
+
+        <section class="section auth-only" id="my-courses-section">
+          <div class="section-head">
+            <h2 id="my-courses-title">Mening kurslarym</h2>
+            <p id="my-courses-sub">Ýazyldyň kurslar we modullaryňyzyň ösüşi.</p>
+          </div>
+          <div class="my-courses" id="my-courses"></div>
+        </section>
+
+        <section class="section">
+          <div class="section-head">
+            <h2>Öwreniş ýoly</h2>
+            <p>Dört basgançak: başlangyçdan synaglara çenli.</p>
+          </div>
+          <figure class="fig draw path-fig" data-draw aria-hidden="true">
+            <svg viewBox="0 0 640 150" fill="none">
+              <path data-ln pathLength="1" class="ln-dim" d="M20 130h600"/>
+              <path data-ln pathLength="1" class="ln-blue" d="M60 110C180 110 200 78 300 78s120-32 220-32"/>
+              <circle data-ln pathLength="1" class="ln-blue" cx="60" cy="110" r="9"/>
+              <circle data-ln pathLength="1" class="ln-blue" cx="300" cy="78" r="9"/>
+              <circle data-ln pathLength="1" class="ln-blue" cx="520" cy="46" r="9"/>
+              <path data-ln pathLength="1" d="M520 37V20M508 20h24"/>
+              <path data-ln pathLength="1" class="ln-dim" d="M60 130v-8M300 130v-8M520 130v-8"/>
+            </svg>
+          </figure>
+          <ol class="levels">
+            <li><b>Başlangyç</b><span>Beginner – Elementary · A1</span></li>
+            <li><b>Orta</b><span>Pre-Intermediate – Intermediate · A2–B1</span></li>
+            <li><b>Ýokary</b><span>Upper-Intermediate – Advanced · B2–C1</span></li>
+            <li><b>Synag</b><span>Netijäni barlamak</span></li>
+          </ol>
+        </section>
+
+        <section class="section">
+          <div class="section-head">
+            <h2>Bölümler</h2>
+            <p>Ähli ekranlar bir ýerden.</p>
+          </div>
+          <div class="tiles">
+            <button class="tile" type="button" data-goto="library">
+              <span class="tile-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4h4v16H4zM10 4h4v16h-4z"/><path d="m15.5 5 3.5-1 3.7 15-3.5 1z"/></svg></span>
+              <b>Kitaphana</b><span>16 kitap, 4 dereje</span>
+            </button>
+            <button class="tile" type="button" data-goto="exams">
+              <span class="tile-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="6" y="4.5" width="12" height="16.5" rx="2.5"/><path d="M9.5 3h5v3.5h-5zM9.5 11.5h5M9.5 15.5h3.5"/></svg></span>
+              <b>Synaglar</b><span>10 soragly test</span>
+            </button>
+            <button class="tile" type="button" data-goto="videos">
+              <span class="tile-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3.5"/><path d="m10.2 9 5 3-5 3z"/></svg></span>
+              <b>Wideo sapaklar</b><span>Gysga sapaklar</span>
+            </button>
+            <button class="tile" type="button" data-goto="ai">
+              <span class="tile-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="8" width="14" height="11" rx="3.5"/><path d="M12 4.5V8M9 13h.01M15 13h.01M9.5 16.2h5"/></svg></span>
+              <b>AI kömekçi</b><span>Soraglara jogap</span>
+            </button>
+            <button class="tile" type="button" data-goto="chats">
+              <span class="tile-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5.5h16a1 1 0 0 1 1 1V15a1 1 0 0 1-1 1H9.5L4.5 20V6.5a1 1 0 0 1 1-1z"/></svg></span>
+              <b>Çat otagları</b><span>4 otağa goşul</span>
+            </button>
+            <button class="tile" type="button" data-goto="map">
+              <span class="tile-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21c4.5-4 7-7.6 7-11a7 7 0 1 0-14 0c0 3.4 2.5 7 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg></span>
+              <b>Karta</b><span>3 gat, 4 otağ</span>
+            </button>
+            <button class="tile" type="button" data-goto="games">
+              <span class="tile-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="2.5" y="7.5" width="19" height="10" rx="5"/><path d="M7 10.5v4M5 12.5h4M15.5 11h.01M18 13.5h.01"/></svg></span>
+              <b>Kiçi oyunlar</b><span>6 oýun</span>
+            </button>
+            <button class="tile" type="button" data-goto="events">
+              <span class="tile-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="16" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17"/></svg></span>
+              <b>Çäreler</b><span>2 waka</span>
+            </button>
+            <button class="tile" type="button" data-goto="attendance">
+              <span class="tile-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="4.5" width="14" height="16.5" rx="2.5"/><path d="M9.5 3h5v3.5h-5z"/><path d="m9.2 13 2.1 2.1 4-4.4"/></svg></span>
+              <b>Gatnaşyk</b><span>Ýoklama · gatnaşyk %</span>
+            </button>
+          </div>
+        </section>
+      </section>
+
+      <!-- ================= KURSLAR ================= -->
+      <section class="view" id="view-courses">
+        <div class="page-head">
+          <div>
+            <h1>Kurslar</h1>
+            <p class="sub">Özüňe laýyk kursy saýla we ýoluňy başla</p>
+          </div>
+          <div class="head-tools">
+            <button class="btn ghost sm" type="button" id="course-code-btn">Kod bilen ýazyl</button>
+            <label class="search small">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16.2 16.2 4.3 4.3"/></svg>
+              <input type="search" id="course-search" name="course-q" autocomplete="off" placeholder="Kurs gözle…" aria-label="Kurs gözle">
+            </label>
+            <div class="select-wrap">
+              <select id="course-level" aria-label="Dereje boýunça süzgüç">
+                <option value="all">Ähli dereje</option>
+                <option value="Başlangyç">Başlangyç</option>
+                <option value="Orta">Orta</option>
+                <option value="Ýokary">Ýokary</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div class="tabs cat-tabs" id="course-cats" role="tablist" aria-label="Kurs kategoriýalary"></div>
+        <p class="empty-hint" id="course-count" aria-live="polite"></p>
+        <div class="course-grid" id="course-grid"></div>
+      </section>
+
+      <!-- ================= KURSYŇ ÖZETI ================= -->
+      <section class="view" id="view-course">
+        <div class="page-head">
+          <div>
+            <button class="link-back" type="button" data-goto="courses">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 6l-6 6 6 6"/></svg>
+              Kurslar
+            </button>
+            <h1 id="course-title">Kurs</h1>
+            <p class="sub" id="course-sub"></p>
+          </div>
+          <div class="head-tools" id="course-tools"></div>
+        </div>
+        <div class="course-page" id="course-page"></div>
+      </section>
+
+      <!-- ================= KITAPHANA ================= -->
+      <section class="view" id="view-library">
+        <div class="page-head">
+          <div>
+            <h1>Kitaphana</h1>
+            <p class="sub">Her derejede we her dilde kitaplar</p>
+          </div>
+        </div>
+        <figure class="plate wide">
+          <picture>
+            <img src="img/photo-24-960.jpg"
+                 srcset="img/photo-24-500.jpg 500w, img/photo-24-960.jpg 960w, img/photo-24.jpg 1280w"
+                 sizes="(max-width: 900px) 100vw, 820px"
+                 width="1280" height="476" loading="lazy" decoding="async"
+                 alt="Ýumşak ýagtylykda agaç stoluň üstünde açyk kitap.">
+          </picture>
+        </figure>
+        <div class="tabs" id="lib-tabs" role="tablist" aria-label="Kitap derejeleri">
+          <button class="tab active" type="button" data-level="Elementary" role="tab" aria-selected="true">Elementary</button>
+          <button class="tab" type="button" data-level="Pre-Intermediate" role="tab" aria-selected="false">Pre-Intermediate</button>
+          <button class="tab" type="button" data-level="Intermediate" role="tab" aria-selected="false">Intermediate</button>
+          <button class="tab" type="button" data-level="Advanced" role="tab" aria-selected="false">Advanced</button>
+          <button class="tab" type="button" data-level="collection" role="tab" aria-selected="false">Meniň kolleksiýam</button>
+        </div>
+        <p class="empty-hint" id="lib-progress" aria-live="polite"></p>
+        <div class="book-grid" id="book-grid" role="tabpanel"></div>
+      </section>
+
+      <!-- ================= KITABYŇ ÖZETI ================= -->
+      <section class="view" id="view-book">
+        <div class="page-head">
+          <div>
+            <button class="link-back" type="button" data-goto="library">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 6l-6 6 6 6"/></svg>
+              Kitaphana
+            </button>
+            <h1 id="book-title">Kitap</h1>
+            <p class="sub" id="book-author"></p>
+          </div>
+          <div class="head-tools" id="book-tools"></div>
+        </div>
+        <div class="book-page" id="book-page"></div>
+      </section>
+
+      <!-- ================= SYNAGLAR ================= -->
+      <section class="view" id="view-exams">
+        <div class="page-head">
+          <div>
+            <h1>Synaglar</h1>
+            <p class="sub">Ýakynlaşýan synaglar — saýlaň, güvenlik koduny giriziň we başlaň</p>
+          </div>
+        </div>
+        <figure class="exam-plate fig draw" data-draw>
+          <svg viewBox="0 0 640 132" fill="none" aria-hidden="true">
+            <rect data-ln pathLength="1" x="34" y="22" width="112" height="88" rx="8"/>
+            <path data-ln pathLength="1" d="M34 42h112M56 16v12M124 16v12"/>
+            <path data-ln pathLength="1" class="ln-blue" d="m70 70 11 11 22-25"/>
+            <path data-ln pathLength="1" class="ln-dim" d="M186 44h334M186 70h274M186 96h198"/>
+            <circle data-ln pathLength="1" class="ln-blue" cx="566" cy="66" r="20"/>
+            <path data-ln pathLength="1" class="ln-blue" d="M557 66h18M566 57v18"/>
+          </svg>
+          <figcaption class="exam-plate-cap">Synag tertibi · güvenlik kody bilen giriş</figcaption>
+        </figure>
+        <div class="tabs" id="exam-tabs" role="tablist" aria-label="Synag süzgüji"></div>
+        <p class="empty-hint" id="exam-progress" aria-live="polite"></p>
+        <div class="exam-cards" id="exam-cards" role="tabpanel"></div>
+      </section>
+
+      <!-- ================= SYNAGYŇ SAHYPASY ================= -->
+      <section class="view" id="view-exam">
+        <div class="page-head">
+          <div>
+            <button class="link-back" type="button" data-goto="exams">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 6l-6 6 6 6"/></svg>
+              Synaglar
+            </button>
+            <h1 id="exam-title">Synag</h1>
+            <p class="sub" id="exam-sub"></p>
+          </div>
+          <div class="head-tools" id="exam-tools"></div>
+        </div>
+        <div class="book-page" id="exam-page"></div>
+      </section>
+
+      <!-- ================= GATNAŞYK (ýoklama) ================= -->
+      <section class="view" id="view-attendance">
+        <div class="page-head">
+          <div>
+            <h1>Gatnaşyk</h1>
+            <p class="sub" id="att-sub">Sapaklara gatnaşygyňyzy we ýoklama ýazgylaryňyzy yzarlaň</p>
+          </div>
+          <div class="head-tools" id="att-tools"></div>
+        </div>
+        <div class="att-stats" id="att-stats"></div>
+
+        <section class="card att-live-card" id="att-live-card" hidden>
+          <h2>Işjeň ýoklama</h2>
+          <p class="empty-hint" id="att-live-note">Mugallym ýoklama açdy — kody giriziň ýa-da QR okadyň.</p>
+          <div class="att-live-list" id="att-live-list"></div>
+        </section>
+
+        <section class="card att-form-card" id="att-form-card" hidden>
+          <h2>Ýoklama goşmak</h2>
+          <p class="empty-hint">Mugallym ýa-da ýönetim bolup okuwçynyň gatnaşygyny bellediňiz.</p>
+          <form id="att-form" class="t-form" novalidate>
+            <div class="att-form-grid">
+              <div class="field">
+                <label for="att-email">Okuwçynyň e-poçtasy</label>
+                <input id="att-email" type="email" list="att-students" autocomplete="off" placeholder="merdan@bilim.tm" aria-describedby="err-att-email">
+                <datalist id="att-students"></datalist>
+                <p class="err" id="err-att-email" aria-live="polite"></p>
+              </div>
+              <div class="field">
+                <label for="att-course">Kurs / sapak</label>
+                <input id="att-course" type="text" autocomplete="off" placeholder="English — Headway (Beginner)" aria-describedby="err-att-course">
+                <p class="err" id="err-att-course" aria-live="polite"></p>
+              </div>
+              <div class="field">
+                <label for="att-date">Sene</label>
+                <input id="att-date" type="date">
+              </div>
+              <div class="field">
+                <label for="att-status">Ýagdaý</label>
+                <select id="att-status">
+                  <option value="present">Gatnaşdy</option>
+                  <option value="late">Giç geldi</option>
+                  <option value="absent">Gelmedi</option>
+                  <option value="excused">Rugsatly</option>
+                </select>
+              </div>
+            </div>
+            <div class="field">
+              <label for="att-note">Bellik (islege görä)</label>
+              <input id="att-note" type="text" autocomplete="off" placeholder="Synpda işjeň gatnaşdy">
+            </div>
+            <div class="form-foot"><button class="btn primary" type="submit">Ýoklamany ýaz</button></div>
+          </form>
+        </section>
+
+        <div class="tabs" id="att-tabs" role="tablist" aria-label="Ýoklama süzgüji">
+          <button class="tab active" type="button" role="tab" aria-selected="true" data-att="all">Ähli</button>
+          <button class="tab" type="button" role="tab" aria-selected="false" data-att="present">Gatnaşdy</button>
+          <button class="tab" type="button" role="tab" aria-selected="false" data-att="late">Giç geldi</button>
+          <button class="tab" type="button" role="tab" aria-selected="false" data-att="absent">Gelmedi</button>
+          <button class="tab" type="button" role="tab" aria-selected="false" data-att="excused">Rugsatly</button>
+        </div>
+        <p class="empty-hint" id="att-hint" aria-live="polite"></p>
+        <div class="att-list" id="att-list"></div>
+      </section>
+
+      <!-- ================= WIDEO SAPAKLAR ================= -->
+      <section class="view" id="view-videos">
+        <div class="page-head">
+          <div>
+            <h1>Wideo sapaklar</h1>
+            <p class="sub">Gysga we düşnükli sapaklar — birini saýlaň</p>
+          </div>
+        </div>
+        <div class="lesson-cards" id="lesson-cards"></div>
+        <p class="empty-hint" id="video-progress"></p>
+
+        <div class="player-wrap" id="player-wrap" hidden>
+          <button class="link-back" type="button" id="player-back">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 6l-6 6 6 6"/></svg>
+            Ähli sapaklar
+          </button>
+          <div class="player" id="player">
+            <video class="video" id="lesson-video" controls playsinline preload="none" width="1280" height="720">
+              Brauzeriňiz wideo elementini goldamaýar.
+            </video>
+            <div class="player-foot">
+              <div class="video-title"><strong id="lesson-title">A / The</strong><span id="lesson-sub">in English</span></div>
+              <p class="p-state" id="lesson-state" aria-live="polite"></p>
+            </div>
+          </div>
+          <div class="lesson-list" id="lesson-list"></div>
+        </div>
+      </section>
+
+      <!-- ================= AI KÖMEKÇI ================= -->
+      <section class="view" id="view-ai">
+        <div class="page-head">
+          <div>
+            <h1>AI Kömekçi</h1>
+            <p class="sub">Kurslar, kitaplar we portal barada islän soragyňyzy beriň — Bilim AI jogap berer</p>
+          </div>
+        </div>
+        <div class="ai-grid">
+          <div class="card ai-box">
+            <div class="ai-msgs" id="ai-msgs" aria-live="polite"></div>
+            <form class="ai-input" id="ai-form">
+              <input id="ai-text" type="text" name="message" placeholder="Soragyňyzy ýazyň…" autocomplete="off" aria-label="Sorag">
+              <button class="send-btn" type="submit" aria-label="Iber"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h14M12 6l6 6-6 6"/></svg></button>
+            </form>
+          </div>
+          <aside class="ai-side">
+            <figure class="fig draw ai-fig" data-draw aria-hidden="true">
+              <svg viewBox="0 0 200 140" fill="none">
+                <circle data-ln pathLength="1" cx="100" cy="66" r="26"/>
+                <circle data-ln pathLength="1" class="ln-blue" cx="91" cy="62" r="4"/>
+                <circle data-ln pathLength="1" class="ln-blue" cx="109" cy="62" r="4"/>
+                <path data-ln pathLength="1" class="ln-blue" d="M90 78h20"/>
+                <path data-ln pathLength="1" d="M100 40V18M100 92v22M74 66H52M126 66h22M82 48 66 32M118 48l16-16M82 84l-16 16M118 84l16 16"/>
+              </svg>
+            </figure>
+            <div class="chips">
+              <button class="chip" type="button" data-ask="Kurslar barada gysgaça aýt">Kurslar</button>
+              <button class="chip" type="button" data-ask="Kitaphanada haýsy kitaplar bar?">Kitaplar</button>
+              <button class="chip" type="button" data-ask="Python kursy barada aýt">Python</button>
+              <button class="chip" type="button" data-ask="Salam">Salam</button>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ================= ÇAT OTAGLARY ================= -->
+      <section class="view" id="view-chats">
+        <div class="page-head">
+          <div>
+            <h1>Çat otagları</h1>
+            <p class="sub">Bilelikde öwreniň we pikir alyşyň</p>
+          </div>
+          <button class="btn ghost" id="add-room" type="button">Täze otag</button>
+        </div>
+        <div class="room-list" id="room-list"></div>
+      </section>
+
+      <!-- ================= ÇAT OTAGY — sidebar-syz tam sahypa ================= -->
+      <section class="view" id="view-room">
+        <div class="room-head">
+          <button class="link-back" type="button" data-goto="chats">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 6l-6 6 6 6"/></svg>
+            Çat otagları
+          </button>
+          <span class="room-ava" id="room-ava" aria-hidden="true" translate="no">EG</span>
+          <div class="room-head-info">
+            <h1 id="room-title">Otag</h1>
+            <p class="sub" id="room-sub"></p>
+          </div>
+        </div>
+        <div class="room-page">
+          <p class="chat-presence" id="chat-presence" aria-live="polite"></p>
+          <div class="chat-log" id="chat-log" role="log" aria-live="polite" aria-label="Otag hatlary"></div>
+          <p class="chat-typing" id="chat-typing" aria-live="polite"></p>
+
+          <div class="chat-composer" id="chat-composer">
+            <div class="chat-reply" id="chat-reply" hidden>
+              <span class="chat-reply-ico" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M9 7 4 12l5 5"/><path d="M4 12h9a6 6 0 0 1 6 6v1"/></svg>
+              </span>
+              <div class="chat-reply-body">
+                <b id="chat-reply-name"></b>
+                <span id="chat-reply-text"></span>
+              </div>
+              <button class="icon-btn" type="button" id="chat-reply-cancel" aria-label="Jogaby ýatyrmak">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+              </button>
+            </div>
+
+            <div class="chat-panel" id="chat-panel" hidden></div>
+
+            <form class="chat-form" id="chat-form">
+              <input id="chat-text" type="text" placeholder="Habar ýaz…" autocomplete="off" aria-label="Habar" maxlength="600">
+              <button class="btn primary sm" type="submit">Iber</button>
+            </form>
+
+            <div class="chat-tools" id="chat-tools" role="group" aria-label="Habar goşmak">
+              <button class="tool-btn" type="button" data-tool="poll">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10M10 20V4M15 20v-7M20 20v-4"/></svg>
+                Soragnama
+              </button>
+              <button class="tool-btn" type="button" data-tool="media">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="8.5" cy="10" r="1.6"/><path d="m5 17 5-4 3 2 3-3 3 4"/></svg>
+                Surat / wideo
+              </button>
+              <button class="tool-btn" type="button" data-tool="file">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9z"/><path d="M14 4v5h5"/></svg>
+                Faýl
+              </button>
+              <button class="tool-btn" type="button" data-tool="audio" id="tool-audio">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/></svg>
+                <span id="tool-audio-label">Ses ýazgy</span>
+              </button>
+              <button class="tool-btn" type="button" data-tool="location">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21c4.5-4 7-7.6 7-11a7 7 0 1 0-14 0c0 3.4 2.5 7 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+                Ýerleşim
+              </button>
+            </div>
+            <input type="file" id="chat-file" hidden accept="*/*">
+            <input type="file" id="chat-media-file" hidden accept="image/*,video/*">
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= BILDIRIŞLER ================= -->
+      <section class="view" id="view-notifications">
+        <div class="page-head">
+          <div>
+            <h1>Bildirişler</h1>
+            <p class="sub" id="notif-sub">Portalda bolan wakalar we täzelikler</p>
+          </div>
+          <div class="head-tools">
+            <button class="btn ghost sm" type="button" id="notif-read-all">Hemmesini okaldy belle</button>
+          </div>
+        </div>
+        <div class="tabs" id="notif-tabs" role="tablist" aria-label="Bildiriş süzgüji">
+          <button class="tab active" type="button" role="tab" aria-selected="true" data-notif-filter="all">Ähli</button>
+          <button class="tab" type="button" role="tab" aria-selected="false" data-notif-filter="unread">Okalmadyk</button>
+        </div>
+        <div class="notif-list" id="notif-list"></div>
+      </section>
+
+      <!-- ================= OKUW MERKEZINIŇ KARTASY ================= -->
+      <section class="view" id="view-map">
+        <div class="page-head">
+          <div>
+            <h1>Okuw merkeziniň kartasy</h1>
+            <p class="sub">Synpy we otaglary tapyň</p>
+          </div>
+        </div>
+        <div class="map-wrap">
+          <div class="floors" id="floors" role="tablist" aria-label="Gatlar">
+            <button class="floor active" type="button" data-floor="1" role="tab" aria-selected="true">1-nji gat</button>
+            <button class="floor" type="button" data-floor="2" role="tab" aria-selected="false">2-nji gat</button>
+            <button class="floor" type="button" data-floor="3" role="tab" aria-selected="false">3-nji gat</button>
+          </div>
+          <div class="card plan-card">
+            <div class="plan" role="tabpanel">
+              <div class="plan-room">Room 1</div>
+              <div class="plan-room">Room 2</div>
+              <div class="plan-room">Room 3</div>
+              <div class="plan-room">Room 4</div>
+              <div class="corridor-v"></div>
+              <div class="corridor-h"></div>
+              <div class="stairs" aria-hidden="true">Basgançak</div>
+              <div class="pin-wrap pos-a" id="pin-wrap">
+                <span class="pin" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21c4.5-4 7-7.6 7-11a7 7 0 1 0-14 0c0 3.4 2.5 7 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg></span>
+                <div class="pin-card">
+                  <strong id="pin-room">Room 1</strong>
+                  <span id="pin-subject">English</span>
+                  <span id="pin-time">09:00 - 10:20</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <figure class="plate">
+            <img src="img/photo-m61682828-1200.webp" width="1200" height="792" loading="lazy" decoding="async"
+                 alt="Ak diwar, tegelek stol, gara oturgyçlar we diwar tekjeleri bolan okatmek burçy.">
+          </figure>
+        </div>
+      </section>
+
+      <!-- ================= KIÇI OÝUNLAR ================= -->
+      <section class="view" id="view-games">
+        <div class="page-head">
+          <div>
+            <h1>Kiçi oýunlar</h1>
+            <p class="sub">Akyllyňy ösdüriň</p>
+          </div>
+        </div>
+        <div class="game-grid" id="game-grid"></div>
+      </section>
+
+      <!-- ================= ÇÄRELER ================= -->
+      <section class="view" id="view-events">
+        <div class="page-head">
+          <div>
+            <h1>Çäreler</h1>
+            <p class="sub">Okuw merkezindäki wakalar</p>
+          </div>
+        </div>
+        <div class="event-list" id="event-list"></div>
+      </section>
+
+      <!-- ================= ÇÄRÄNIŇ ÖZETI ================= -->
+      <section class="view" id="view-event">
+        <div class="page-head">
+          <div>
+            <button class="link-back" type="button" data-goto="events">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 6l-6 6 6 6"/></svg>
+              Çäreler
+            </button>
+            <h1 id="event-title">Çäre</h1>
+            <p class="sub" id="event-sub"></p>
+          </div>
+          <div class="head-tools" id="event-tools"></div>
+        </div>
+        <div class="event-page" id="event-page"></div>
+      </section>
+
+      <!-- ================= GÖZLEG NETIJELERI ================= -->
+      <section class="view" id="view-search">
+        <div class="page-head">
+          <div>
+            <h1>Gözleg</h1>
+            <p class="sub" id="search-sub">Ähli bölümlerde gözleg: kurslar, kitaplar, sapaklar, otaglar…</p>
+          </div>
+        </div>
+        <div class="search-box">
+          <label class="search">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16.2 16.2 4.3 4.3"/></svg>
+            <input id="search-page-q" type="search" name="q" autocomplete="off" placeholder="Kurs, kitap, sapak, otag…" aria-label="Gözleg">
+          </label>
+          <div class="chips" id="search-chips">
+            <button class="chip" type="button" data-search="English">English</button>
+            <button class="chip" type="button" data-search="kitap">kitap</button>
+            <button class="chip" type="button" data-search="sapak">sapak</button>
+            <button class="chip" type="button" data-search="çat">çat</button>
+          </div>
+        </div>
+        <div class="search-results" id="search-results" aria-live="polite"></div>
+      </section>
+
+      <!-- ================= MUGALLYM PANELI ================= -->
+      <section class="view" id="view-teacher">
+        <div class="page-head">
+          <div>
+            <h1>Dolandyryş paneli</h1>
+            <p class="sub">Mazmun · canly ýoklama · kodlar · ulanyjylar · loglar — roluňyza we izinleriňize görä bölümler.</p>
+          </div>
+        </div>
+
+        <div class="tabs panel-tabs" id="panel-tabs" role="tablist" aria-label="Panel bölümleri"></div>
+
+        <div class="ptab" data-ptab="codes" hidden>
+
+        <div class="staff-code" id="staff-blocks" hidden>
+          <div class="teacher-grid">
+            <div class="card t-card">
+              <h2>Access code döretmek</h2>
+              <form id="ac-form" class="t-form" novalidate>
+                <div class="field">
+                  <label for="ac-purpose">Maksady</label>
+                  <select id="ac-purpose">
+                    <option value="invite">Çakylyk kody (rol üçin)</option>
+                    <option value="course">Kurs kody (okuwçyny kursa ýazýar)</option>
+                  </select>
+                </div>
+                <div class="field" id="ac-role-field">
+                  <label for="ac-role">Kim üçin</label>
+                  <select id="ac-role">
+                    <option value="teacher">Mugallym</option>
+                    <option value="student">Okuwçy</option>
+                    <option value="admin" data-owner-only="1">Ýönetim (diňe Baş ýönetim)</option>
+                  </select>
+                </div>
+                <div class="field" id="ac-perms-field">
+                  <label>Izinler (kod bilen beriljek hukuklar)</label>
+                  <div class="perm-grid" id="ac-perms"></div>
+                  <p class="login-note">Deslapky: rol üçin kesgitlenen izinler. Islänleriniň belgisini aýryp ýa-da goşup bilersiňiz.</p>
+                </div>
+                <div class="field" id="ac-shared-field" hidden>
+                  <label for="ac-shared">Ortak erişim — belli mazmunlar (islege görä)</label>
+                  <select id="ac-shared" multiple size="3"></select>
+                  <p class="login-note">Saýlanan mazmunlary bu kod bilen giren mugallym hem üýtgedip biler (meselem bir çäre üçin iki mugallym).</p>
+                </div>
+                <div class="field" id="ac-course-field" hidden>
+                  <label for="ac-course">Kurs</label>
+                  <select id="ac-course"></select>
+                </div>
+                <div class="field" id="ac-class-field" hidden>
+                  <label for="ac-class">Synp (mugallym + wagt + otag)</label>
+                  <select id="ac-class"></select>
+                </div>
+                <div class="field">
+                  <label for="ac-minutes">Möhlet (minut, iň köp 60)</label>
+                  <select id="ac-minutes">
+                    <option value="5">5 minut</option>
+                    <option value="15">15 minut</option>
+                    <option value="30">30 minut</option>
+                    <option value="60" selected>60 minut</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="ac-uses">Ulanyş sany (boş = okuwçy sany)</label>
+                  <input id="ac-uses" type="number" min="1" max="5000" value="1">
+                </div>
+                <div class="form-foot"><button class="btn primary" type="submit">Kod döret</button></div>
+              </form>
+              <p class="login-note" id="ac-hint">Kurs kody: okuwçy girişde ýa-da «Kurslar → Kod bilen ýazyl» arkaly kursa ýazylýar; ulanyş haky gutarýança işleýär (iň köp 60 minut).</p>
+            </div>
+
+            <div class="card t-card">
+              <h2>Kod nähili işleýär?</h2>
+              <p class="empty-hint">Kod «BILIM-XXXX-XXXX» görnüşinde bolýar we 1 sagatdan köp däl wagtlaýyn işleýär.</p>
+              <p class="empty-hint">Çakylyk kody: giriş ekranynda rol saýlanyp, kod + e-poçta + parol girilýär; soňra e-poçta 6 sanly tassyklaýyş kody iberilýär.</p>
+              <p class="empty-hint">Kurs kody: okuwçy kod bilen girýär → kurs onuň «Meniň kurslarym» sanawynda peýda bolýar (mugallym + synp bilen).</p>
+              <p class="empty-hint">QR kody telefon kamerasy bilen okadyp bolýar (giriş ekranyndaky «QR kod bilen gir» düwmesi).</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="admin-only" id="admin-blocks">
+
+          <section class="section" data-need="codes.manage">
+            <div class="section-head">
+              <h2>Access code-lar</h2>
+              <p>Iň soňky 100 kod · QR görkezmek we iptal etmek. Izinler kod döredilende bellenýär.</p>
+            </div>
+            <div class="ac-list" id="ac-list"></div>
+          </section>
+
+          <section class="section" data-need="users.view">
+            <div class="section-head">
+              <h2>Ulanyjylar</h2>
+              <p>ID · e-poçta · rol · izinler — rol we izin bermek (Baş ýönetim → Ýönetim, Ýönetim/Baş ýönetim → Mugallym).</p>
+            </div>
+            <label class="search admin-search">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16.2 16.2 4.3 4.3"/></svg>
+              <input id="admin-user-q" type="search" name="q" autocomplete="off" placeholder="ID, e-poçta ýa-da at…" aria-label="Ulanyjy gözleg">
+            </label>
+            <div class="ac-list" id="admin-users"></div>
+          </section>
+        </div>
+        </div>
+
+        <div class="ptab" data-ptab="content" hidden>
+
+          <section class="section">
+            <div class="section-head">
+              <h2>Mazmun</h2>
+              <p>Kurs · wideo sapak · synag · çäre · kitap · oýun · otag — goşmak, üýtgetmek, pozmak (diňe izinli görnüşler; mugallym öz mazmunyny üýtgedýär).</p>
+            </div>
+            <div class="content-bar">
+              <select id="ct-kind" aria-label="Mazmun görnüşi"></select>
+              <button class="btn primary sm" type="button" id="ct-add">Goş</button>
+              <button class="btn ghost sm" type="button" id="ct-reload">Täzele</button>
+            </div>
+            <div class="ac-list" id="ct-list"></div>
+          </section>
+
+        <div class="teacher-grid">
+          <div class="card t-card">
+            <h2>Kurs döretmek</h2>
+            <form id="course-form" class="t-form" novalidate>
+              <div class="field">
+                <label for="c-title">Kursyň ady</label>
+                <input id="c-title" type="text" placeholder="Örn. Physics" aria-describedby="err-c-title">
+                <p class="err" id="err-c-title" aria-live="polite"></p>
+              </div>
+              <div class="field">
+                <label for="c-level">Dereje</label>
+                <select id="c-level">
+                  <option value="Başlangyç">Başlangyç</option>
+                  <option value="Orta">Orta</option>
+                  <option value="Ýokary">Ýokary</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="c-modules">Modul sany</label>
+                <input id="c-modules" type="number" min="1" max="12" value="5" aria-describedby="err-c-modules">
+                <p class="err" id="err-c-modules" aria-live="polite"></p>
+              </div>
+              <div class="form-foot"><button class="btn primary" type="submit">Kursy goş</button></div>
+            </form>
+          </div>
+
+          <div class="card t-card">
+            <h2>Çäre döretmek</h2>
+            <form id="event-form" class="t-form" novalidate>
+              <div class="field">
+                <label for="e-title">Çäräniň ady</label>
+                <input id="e-title" type="text" placeholder="Örn. Science Fair" aria-describedby="err-e-title">
+                <p class="err" id="err-e-title" aria-live="polite"></p>
+              </div>
+              <div class="field">
+                <label for="e-date">Sene</label>
+                <input id="e-date" type="text" placeholder="20 Ýanwar, 2027" aria-describedby="err-e-date">
+                <p class="err" id="err-e-date" aria-live="polite"></p>
+              </div>
+              <div class="form-foot"><button class="btn primary" type="submit">Çäräni goş</button></div>
+            </form>
+          </div>
+        </div>
+
+        <section class="section">
+          <div class="section-head">
+            <h2>Döredilen kurslar</h2>
+            <p>Bu enjamda ähli hasaplar üçin «Kurslar» ekranynda görkezilýär.</p>
+          </div>
+          <div class="my-courses" id="teacher-courses"></div>
+        </section>
+
+        <section class="section">
+          <div class="section-head">
+            <h2>Döredilen çäreler</h2>
+            <p>«Çäreler» ekranynda görkezilýär.</p>
+          </div>
+          <div class="my-courses" id="teacher-events"></div>
+        </section>
+
+        <section class="section">
+          <div class="section-head">
+            <h2>Hasaplar</h2>
+            <p>Şu enjamda saklanýan hasaplar.</p>
+          </div>
+          <div class="tiles" id="account-stats"></div>
+        </section>
+
+        <section class="section" data-need="exam.codes">
+          <div class="section-head">
+            <h2>Synag kodlary</h2>
+            <p>Okuwçylaryň synaga girmegi üçin güvenlik kodlary — diňe mugallym we ýönetim görýär.</p>
+          </div>
+          <div class="my-courses" id="teacher-exam-codes"></div>
+        </section>
+        </div>
+
+        <div class="ptab" data-ptab="attendance" hidden>
+          <section class="section">
+            <div class="section-head">
+              <h2>Canly ýoklama</h2>
+              <p>Sapak üçin ýoklama sessiýasyny açyň: okuwçylar kod ýa-da QR bilen beller. Konum moduly açyk bolsa, diňe siziň duran ýeriňizden (radiusda) bellemek bolýar.</p>
+            </div>
+            <div class="teacher-grid">
+              <div class="card t-card">
+                <h2>Sessiýa açmak</h2>
+                <form id="att-s-form" class="t-form" novalidate>
+                  <div class="field">
+                    <label for="att-s-course">Kurs / sapak</label>
+                    <select id="att-s-course"></select>
+                  </div>
+                  <div class="field">
+                    <label for="att-s-class">Synp (wagt + otag)</label>
+                    <select id="att-s-class"></select>
+                  </div>
+                  <div class="field">
+                    <label for="att-s-minutes">Dowamlylygy</label>
+                    <select id="att-s-minutes">
+                      <option value="15">15 minut</option>
+                      <option value="30">30 minut</option>
+                      <option value="45" selected>45 minut</option>
+                      <option value="60">60 minut</option>
+                      <option value="90">90 minut</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="att-s-radius">Konum radiusy (metr)</label>
+                    <input id="att-s-radius" type="number" min="10" max="5000" value="80">
+                  </div>
+                  <label class="check-line"><input id="att-s-geo" type="checkbox" checked> <span>Konum barlagy (meniň duran ýerim — merkez)</span></label>
+                  <p class="login-note" id="att-s-hint">Konum moduly öçük bolsa okuwçy islendik ýerden kod girizip bilýär.</p>
+                  <p class="err" id="err-att-s" aria-live="polite"></p>
+                  <div class="form-foot"><button class="btn primary" type="submit">Ýoklamany aç</button></div>
+                </form>
+              </div>
+              <div class="card t-card" id="att-s-live" hidden>
+                <h2>Işjeň sessiýa</h2>
+                <div class="att-live" id="att-s-live-box"></div>
+              </div>
+            </div>
+            <div class="att-sessions" id="att-s-history"></div>
+          </section>
+        </div>
+
+        <div class="ptab" data-ptab="logs" hidden>
+          <section class="section">
+            <div class="section-head">
+              <h2>Hereket loglary</h2>
+              <p>Ähli ulanyjylaryň işleri: giriş, mazmun, ýoklama, kodlar, ulanyjylar (ýönetim we baş ýönetim hem).</p>
+            </div>
+            <div class="content-bar">
+              <input id="log-q" type="search" autocomplete="off" placeholder="E-poçta, at ýa-da ID…" aria-label="Ulanyjy süzgüji">
+              <select id="log-action" aria-label="Hereket süzgüji">
+                <option value="">Ähli hereketler</option>
+                <option value="auth.">Giriş / çykyş</option>
+                <option value="content.">Mazmun</option>
+                <option value="attendance.">Ýoklama</option>
+                <option value="code.">Kodlar</option>
+                <option value="user.">Ulanyjylar</option>
+                <option value="enroll.">Kurs ýazylmalary</option>
+                <option value="data.">Ösüş maglumaty</option>
+                <option value="ai.">AI</option>
+                <option value="room.">Otaglar</option>
+                <option value="file.">Faýllar</option>
+              </select>
+              <button class="btn primary sm" type="button" id="log-reload">Täzele</button>
+            </div>
+            <p class="empty-hint" id="log-hint" aria-live="polite"></p>
+            <div class="ac-list" id="log-list"></div>
+            <div class="form-foot"><button class="btn ghost sm" type="button" id="log-more" hidden>Köpräk görkez</button></div>
+          </section>
+        </div>
+      </section>
+
+    </main>
+
+    <footer class="foot">
+      <p>Suratlar: Oli Dale, Jan Kahánek, Breather (CC0 1.0) · Alejandro Escamilla (Unsplash License) — Wikimedia Commons</p>
+    </footer>
+
+    <!-- ============ MOBIL: aşakdaky sekmeler (diňe 900px-den pes) ============ -->
+    <nav class="mobi-tabs" id="mobi-tabs" aria-label="Esasy bölümler">
+      <a class="mobi-tab active" data-view="home" href="#home" aria-current="page">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.8 12 3l9 6.8V20a1 1 0 0 1-1 1h-5.5v-6.5h-5V21H4a1 1 0 0 1-1-1z"/></svg>
+        <span>Baş sahypa</span>
+      </a>
+      <a class="mobi-tab" data-view="chats" href="#chats">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16a1 1 0 0 1 1 1V15a1 1 0 0 1-1 1H9.5L4.5 20V6.5a1 1 0 0 1 1-1z"/><path d="M8 9.5h8M8 12.5h5"/></svg>
+        <span>Çat</span>
+      </a>
+      <a class="mobi-tab" data-view="library" href="#library">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h4v16H4zM10 4h4v16h-4z"/><path d="m15.5 5 3.5-1 3.7 15-3.5 1z"/></svg>
+        <span>Kitaphana</span>
+      </a>
+      <button class="mobi-tab" type="button" id="mobi-tab-menu" aria-haspopup="dialog" aria-label="Menýu">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <span>Menýu</span>
+      </button>
+    </nav>
+  </div>
+</div>
+
+<div class="modal" id="modal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-head">
+      <h2 id="modal-title"></h2>
+      <button class="icon-btn" id="modal-close" type="button" aria-label="Ýap">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <div class="modal-body" id="modal-body"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+<script src="courses.js"></script>
+<script src="books.js"></script>
+<script src="qr.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+[Unit]
+Description=BILIM Education Center (server.py)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/root/bilim
+Environment="BILIM_HOST=::"
+Environment="BILIM_PORT=80"
+EnvironmentFile=-/etc/bilim.env
+ExecStart=/usr/bin/python3 /root/bilim/server.py
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

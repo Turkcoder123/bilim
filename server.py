@@ -1,0 +1,3369 @@
+#!/usr/bin/env python3
+"""BILIM Education Center — merkezi sunucu (tek dosya, sıfır bağımlılık).
+
+- Statik dosyalar + HTTP Range (video sarma)
+- REST API: /api/... (hesap, oturum, ilerleme, kurslar, çareler, odalar)
+- WebSocket /ws: oda bazlı canlı sohbet (RFC 6455, elle yazıldı)
+- SQLite veritabanı: bilim.db
+
+    python3 server.py [port]
+"""
+import base64
+import hashlib
+import hmac
+import json
+import math
+import os
+import re
+import secrets
+import smtplib
+import socket
+import sqlite3
+import ssl
+import struct
+import sys
+import threading
+import time
+from email.message import EmailMessage
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse, parse_qs
+import urllib.request
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+DB_PATH = os.path.join(ROOT, 'bilim.db')
+# Dağıtım için: BILIM_HOST (örn. '::' = IPv4 + IPv6) ve BILIM_PORT ortam değişkenleri.
+# Yerel kullanım aynen kalır:  python3 server.py [port]  → 0.0.0.0:1234
+HOST = os.environ.get('BILIM_HOST', '0.0.0.0')
+PORT = int(sys.argv[1]) if len(sys.argv) > 1 else int(os.environ.get('BILIM_PORT') or 1234)
+WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
+RANGE_RE = re.compile(r'^bytes=(\d*)-(\d*)$')
+
+
+# ----------------------------------------------------------------------
+# E-poçta tassyklaýyş kody (SMTP). Açar diňe serwerde: mail.local.json
+# ýa-da BILIM_SMTP_* daşky gurşaw üýtgeýänleri. BILIM_MAIL_DEV=1 bolsa
+# hat iberilmeýär, kod jogapda gaýtarylýar ( synag/önümçilik däl).
+# ----------------------------------------------------------------------
+def _mail_config():
+    cfg = {'host': 'smtp.gmail.com', 'port': 587, 'user': '', 'password': '', 'from': '', 'dev': False}
+    try:
+        with open(os.path.join(ROOT, 'mail.local.json'), 'r', encoding='utf-8') as fh:
+            local = json.load(fh)
+        if isinstance(local, dict):
+            for k in ('host', 'user', 'password', 'from'):
+                if isinstance(local.get(k), str) and local[k]:
+                    cfg[k] = local[k]
+            if local.get('port'):
+                try:
+                    cfg['port'] = int(local['port'])
+                except (TypeError, ValueError):
+                    pass
+    except Exception:
+        pass
+    cfg['host'] = os.environ.get('BILIM_SMTP_HOST', cfg['host'])
+    try:
+        cfg['port'] = int(os.environ.get('BILIM_SMTP_PORT', cfg['port']) or 587)
+    except (TypeError, ValueError):
+        cfg['port'] = 587
+    cfg['user'] = os.environ.get('BILIM_SMTP_USER', cfg['user'])
+    cfg['password'] = os.environ.get('BILIM_SMTP_PASS', cfg['password'])
+    cfg['from'] = os.environ.get('BILIM_MAIL_FROM', cfg['from'] or cfg['user'])
+    dev = os.environ.get('BILIM_MAIL_DEV', '')
+    cfg['dev'] = dev.strip().lower() in ('1', 'true', 'yes', 'on')
+    return cfg
+
+
+MAIL_CFG = _mail_config()
+MAIL_ENABLED = bool(MAIL_CFG['dev'] or (MAIL_CFG['user'] and MAIL_CFG['password']))
+
+CODE_TTL_MS = 10 * 60 * 1000          # kod 10 minut ýaraýar
+CODE_RESEND_MS = 45 * 1000            # täzeden ibermek üçin arakesme
+CODE_MAX_ATTEMPTS = 5                 # nädogry synanyşyk çägi
+CODE_LOCK = threading.Lock()
+
+
+def mail_text(code, minutes):
+    return (
+        'Salam!\n\n'
+        'BILIM Education Center portalyna giriş üçin tassyklaýyş kodyňyz:\n\n'
+        '    %s\n\n'
+        'Kod %d minutdan soň güýjüni ýitirýär.\n'
+        'Bu soragy siz ibermedik bolsaňyz, hatyňyzy äsgermäň — parolyňyz üýtgänok.\n\n'
+        'BILIM Education Center\n' % (code, minutes)
+    )
+
+
+def send_mail_code(to_email, code):
+    """6 sanly kody SMTP (Gmail) arkaly iberýär. Ýalňyşlyk bolsa ýokaryk atýar."""
+    msg = EmailMessage()
+    msg['Subject'] = 'BILIM — giriş tassyklaýyş kody'
+    msg['From'] = MAIL_CFG['from'] or MAIL_CFG['user']
+    msg['To'] = to_email
+    msg.set_content(mail_text(code, CODE_TTL_MS // 60000))
+    ctx = ssl.create_default_context()
+    if int(MAIL_CFG['port']) == 465:
+        with smtplib.SMTP_SSL(MAIL_CFG['host'], 465, timeout=25, context=ctx) as smtp:
+            smtp.login(MAIL_CFG['user'], MAIL_CFG['password'])
+            smtp.send_message(msg)
+    else:
+        with smtplib.SMTP(MAIL_CFG['host'], int(MAIL_CFG['port']), timeout=25) as smtp:
+            smtp.ehlo()
+            smtp.starttls(context=ctx)
+            smtp.ehlo()
+            smtp.login(MAIL_CFG['user'], MAIL_CFG['password'])
+            smtp.send_message(msg)
+
+# ----------------------------------------------------------------------
+# AI kömekçi (DeepSeek — OpenAI-uyumly chat completions)
+# Açar diňe serwerde saklanýar; brauzere hiç haçan iberilmeýär.
+# Çeşmeler (ters tertipde): BILIM_AI_* daşky gurşaw → ai.local.json (git-e girmeýär)
+# ----------------------------------------------------------------------
+def _ai_config():
+    cfg = {'url': 'https://api.deepseek.com/chat/completions', 'model': 'deepseek-chat', 'key': ''}
+    try:
+        with open(os.path.join(ROOT, 'ai.local.json'), 'r', encoding='utf-8') as fh:
+            local = json.load(fh)
+        if isinstance(local, dict):
+            for k in ('url', 'model', 'key'):
+                if isinstance(local.get(k), str) and local[k]:
+                    cfg[k] = local[k]
+    except Exception:
+        pass
+    cfg['url'] = os.environ.get('BILIM_AI_URL', cfg['url'])
+    cfg['model'] = os.environ.get('BILIM_AI_MODEL', cfg['model'])
+    cfg['key'] = os.environ.get('BILIM_AI_KEY', cfg['key'])
+    return cfg
+
+
+AI_CFG = _ai_config()
+AI_URL = AI_CFG['url']
+AI_MODEL = AI_CFG['model']
+AI_KEY = AI_CFG['key']
+AI_TIMEOUT = 45
+AI_RATE = {'window': 60, 'max': 15}   # her ulanyja minutda iň köp 15 sorag
+AI_SYSTEM = (
+    'Sen «Bilim AI» — BILIM Education Center (bilim.tm) okuw portalynyň kömekçisi.\n'
+    'Kadalar:\n'
+    '1. Diňe türkmen dilinde (latin elipbiýi) jogap ber; gysga, düşnükli we dostlukly bol.\n'
+    '2. Portal baradaky soraglarda DIŇE aşakdaky «Portal maglumatlary» bölümine daýan. '
+    'Ol ýerde ýok zady oýlap tapma, sanlary we atlary üýtgetme.\n'
+    '3. Eger sorag berlen maglumatda ýok bolsa, munuň portal maglumaty däldigini aýt we '
+    'umumy bilimden gysga jogap ber.\n'
+    '4. Jogap 3–7 sözlem aralygynda bolsun; gerek bolsa gysga sanaw ulanyp bilersiň.\n'
+    '5. Kurs, sapak ýa-da kitap maslahat berende diňe portalda bar bolan atlary ulanyň.\n'
+    '6. Sapalyk: nädogry maglumat bermekden haçan-da bolsa «bilmeýärin» diýmek gowudyr.\n'
+    '7. Mugallym, ýönetim ýa-da baş ýönetim kurs, wideo sapak, synag soraglary, kitap we çäre '
+    'döredende senden taslama sorap biler («content_draft» tertibi). Şonda diňe haýyş edilen '
+    'JSON-y ber, gysga düşündirişden başga zat goşma.'
+)
+
+# Mazmun taslamasy (mugallym/ýönetim formany AI bilen dolduranda) — diňe JSON
+AI_DRAFT_SYSTEM = (
+    'Sen BILIM Education Center portalynyň mazmun redaktory.\n'
+    'Wazypaň: berlen görnüşe (kind) we şablona (schema) laýyk TÄZE okuw mazmunyny OÝLAP TAPMAK we '
+    'ÝALŇYZ dogry JSON obýekt bolup gaýtarmak.\n'
+    'Kadalar:\n'
+    '1. Jogap diňe JSON bolsun — düşündiriş, kod bloklarynyň «```» nyşanlary, goşmaça tekst ýazma.\n'
+    '2. Şemada berlen açar atlaryny üýtgetme; goşmaça açar goşma.\n'
+    '3. Ähli tekst türkmen dilinde (latin elipbiýi) bolsun; synag soraglarynyň jogap warintleri '
+    'dilde dogry we birmeňzeş bolsun.\n'
+    '4. Hakyky, anyk maglumat talap edilýän ýerlerde (kitabyň awtory, çap ýyly, synag senesi) '
+    'uýdurmanyň — örän möhüm bolsa boş setir goý ýa-da umumy many ber.\n'
+    '5. Synag: her soragda «q» (sorag), «options» (4 sany), «correct» (dogry jogabyň indeksi 0–3), '
+    '«points» (1–5), «seconds» (30–180) bolsun; soraglar dürli derejede bolsun.\n'
+    '6. Kitap: «description» (2–3 sözlem), «info» içinde «summary» (setirler), «points» (esasy pikirler), '
+    '«words» (5 söz jübüti [{en, tk}]), «questions» (3 sorag [{q, a}]).\n'
+    '7. Çäre: «lead» (1 sözlem), «summary» we «what» (setirler), «place», «time», «capacity» (san).\n'
+    '8. Kurs: «lead», «summary» (setirler), «what» (setirler), «level» (Başlangyç/Orta/Ýokary), '
+    '«modules» (1–12).'
+)
+ai_hits = {}
+ai_lock = threading.Lock()
+
+BUILTIN_ROOMS = {
+    'Elementary Group': 134,
+    'English Lovers': 98,
+    'Math Champions': 67,
+    'General Chat': 203,
+}
+
+# ----------------------------------------------------------------------
+# Veritabanı
+# ----------------------------------------------------------------------
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT UNIQUE NOT NULL,
+  name TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'student',
+  salt TEXT NOT NULL,
+  hash TEXT NOT NULL,
+  created INTEGER NOT NULL,
+  code TEXT,
+  perms TEXT NOT NULL DEFAULT '{}'
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  token TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL,
+  created INTEGER NOT NULL,
+  FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS progress (
+  user_id INTEGER PRIMARY KEY,
+  data TEXT NOT NULL,
+  updated INTEGER NOT NULL,
+  FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS courses (
+  id TEXT PRIMARY KEY,
+  code TEXT, title TEXT NOT NULL, sub TEXT, level TEXT,
+  modules INTEGER NOT NULL, fig TEXT,
+  author_id INTEGER, author_name TEXT, created INTEGER
+);
+CREATE TABLE IF NOT EXISTS events (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL, date TEXT, svg TEXT,
+  author_id INTEGER, author_name TEXT, created INTEGER
+);
+CREATE TABLE IF NOT EXISTS room_members (
+  user_id INTEGER NOT NULL, room TEXT NOT NULL, created INTEGER,
+  PRIMARY KEY (user_id, room),
+  FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  room TEXT NOT NULL, user_id INTEGER,
+  name TEXT NOT NULL, text TEXT NOT NULL, ts INTEGER NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'text', meta TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS idx_messages_room ON messages(room, id);
+CREATE TABLE IF NOT EXISTS attendance (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  course TEXT NOT NULL,
+  date TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'present',
+  note TEXT NOT NULL DEFAULT '',
+  marked_by INTEGER,
+  created INTEGER NOT NULL,
+  FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_attendance_user ON attendance(user_id, date);
+CREATE TABLE IF NOT EXISTS email_codes (
+  email TEXT PRIMARY KEY,
+  code_hash TEXT NOT NULL,
+  salt TEXT NOT NULL,
+  expires INTEGER NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  created INTEGER NOT NULL,
+  role TEXT,
+  pw_salt TEXT,
+  pw_hash TEXT,
+  access_code TEXT
+);
+CREATE TABLE IF NOT EXISTS access_codes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  code TEXT UNIQUE NOT NULL,
+  role TEXT NOT NULL DEFAULT 'student',
+  purpose TEXT NOT NULL DEFAULT 'invite',
+  uses_total INTEGER NOT NULL DEFAULT 1,
+  uses_left INTEGER NOT NULL DEFAULT 1,
+  expires INTEGER NOT NULL,
+  created_by INTEGER,
+  created_by_name TEXT,
+  created INTEGER NOT NULL,
+  revoked INTEGER NOT NULL DEFAULT 0,
+  note TEXT NOT NULL DEFAULT '',
+  course_id TEXT,
+  meta TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS idx_access_codes_created ON access_codes(created);
+CREATE TABLE IF NOT EXISTS content (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL,
+  key TEXT,
+  title TEXT NOT NULL DEFAULT '',
+  data TEXT NOT NULL DEFAULT '{}',
+  sort INTEGER NOT NULL DEFAULT 0,
+  created INTEGER NOT NULL,
+  updated INTEGER NOT NULL,
+  owner_id INTEGER,
+  owner_name TEXT,
+  owner_role TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_content_kind ON content(kind, sort, id);
+CREATE TABLE IF NOT EXISTS enrollments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  course_id TEXT NOT NULL,
+  teacher TEXT NOT NULL DEFAULT '',
+  cls TEXT NOT NULL DEFAULT '',
+  cls_id TEXT NOT NULL DEFAULT '',
+  time TEXT NOT NULL DEFAULT '',
+  room TEXT NOT NULL DEFAULT '',
+  created INTEGER NOT NULL,
+  FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_enroll_user_course ON enrollments(user_id, course_id);
+CREATE TABLE IF NOT EXISTS content_shares (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  content_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  can_edit INTEGER NOT NULL DEFAULT 1,
+  created_by INTEGER,
+  created INTEGER NOT NULL,
+  UNIQUE(content_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_content_shares_user ON content_shares(user_id);
+CREATE TABLE IF NOT EXISTS att_sessions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  code TEXT UNIQUE NOT NULL,
+  course_id TEXT NOT NULL DEFAULT '',
+  course_title TEXT NOT NULL DEFAULT '',
+  cls TEXT NOT NULL DEFAULT '',
+  cls_id TEXT NOT NULL DEFAULT '',
+  teacher_id INTEGER,
+  teacher_name TEXT NOT NULL DEFAULT '',
+  date TEXT NOT NULL DEFAULT '',
+  starts INTEGER NOT NULL,
+  ends INTEGER NOT NULL,
+  geo_on INTEGER NOT NULL DEFAULT 1,
+  lat REAL,
+  lng REAL,
+  radius_m INTEGER NOT NULL DEFAULT 80,
+  status TEXT NOT NULL DEFAULT 'open',
+  closed_at INTEGER,
+  created INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_att_sessions_status ON att_sessions(status, ends);
+CREATE TABLE IF NOT EXISTS att_marks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'present',
+  method TEXT NOT NULL DEFAULT 'code',
+  lat REAL,
+  lng REAL,
+  distance_m INTEGER,
+  note TEXT NOT NULL DEFAULT '',
+  marked_by INTEGER,
+  created INTEGER NOT NULL,
+  UNIQUE(session_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_att_marks_user ON att_marks(user_id, created);
+CREATE TABLE IF NOT EXISTS activity_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts INTEGER NOT NULL,
+  user_id INTEGER,
+  email TEXT NOT NULL DEFAULT '',
+  name TEXT NOT NULL DEFAULT '',
+  role TEXT NOT NULL DEFAULT '',
+  action TEXT NOT NULL DEFAULT '',
+  entity TEXT NOT NULL DEFAULT '',
+  entity_id TEXT NOT NULL DEFAULT '',
+  detail TEXT NOT NULL DEFAULT '{}',
+  ip TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_activity_ts ON activity_log(ts);
+CREATE INDEX IF NOT EXISTS idx_activity_user ON activity_log(user_id, ts);
+"""
+
+UPLOAD_DIR = os.path.join(ROOT, 'uploads')
+UPLOAD_MAX = 3 * 1024 * 1024          # 3 MB (decoded)
+UPLOAD_EXT = {
+    'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif',
+    'video/mp4': 'mp4', 'video/webm': 'webm',
+    'audio/webm': 'webm', 'audio/mpeg': 'mp3', 'audio/ogg': 'ogg', 'audio/wav': 'wav', 'audio/mp4': 'm4a',
+    'application/pdf': 'pdf', 'text/plain': 'txt', 'text/csv': 'csv',
+    'application/zip': 'zip',
+}
+MESSAGE_KINDS = ('text', 'image', 'video', 'file', 'audio', 'location', 'poll')
+
+# Ýoklama (gatnaşyk): ýagdaýlar we demo sapak sanawy
+ATT_STATUSES = ('present', 'late', 'absent', 'excused')
+ATT_COURSES = (
+    'English — Headway (Beginner)',
+    'English — English File (Elementary)',
+    'Matematika — Mental arifmetik',
+    'Rus dili — Русский сувенир 1',
+    'Web design — HTML/CSS esaslary',
+)
+STAFF_ROLES = ('teacher', 'admin', 'owner')
+ROLES = ('student', 'teacher', 'admin', 'owner')
+ROLE_NAMES = {'student': 'Okuwçy', 'teacher': 'Mugallym', 'admin': 'Ýönetim', 'owner': 'Baş ýönetim'}
+
+
+# ----------------------------------------------------------------------
+# Izinler (permissions): rol deslapky hukuklary + ulanyjynyň / kodunyň grant-deny
+# ----------------------------------------------------------------------
+PERM_CATALOG = (
+    {'id': 'content.course', 'label': 'Kurslar', 'group': 'Mazmun'},
+    {'id': 'content.lesson', 'label': 'Wideo sapaklar', 'group': 'Mazmun'},
+    {'id': 'content.exam', 'label': 'Synaglar', 'group': 'Mazmun'},
+    {'id': 'content.book', 'label': 'Kitaplar', 'group': 'Mazmun'},
+    {'id': 'content.event', 'label': 'Çäreler', 'group': 'Mazmun'},
+    {'id': 'content.game', 'label': 'Kiçi oýunlar', 'group': 'Mazmun'},
+    {'id': 'content.room', 'label': 'Çat otaglar', 'group': 'Mazmun'},
+    {'id': 'content.share', 'label': 'Mazmuny paýlaşmak (ortak erişim)', 'group': 'Mazmun'},
+    {'id': 'attendance.manage', 'label': 'Ýoklamany elle bellemek', 'group': 'Ýoklama'},
+    {'id': 'attendance.session', 'label': 'Canly ýoklama sessiýasy (QR/kod)', 'group': 'Ýoklama'},
+    {'id': 'exam.codes', 'label': 'Synag kodlaryny görmek', 'group': 'Synag'},
+    {'id': 'codes.manage', 'label': 'Access code döretmek', 'group': 'Dolandyryş'},
+    {'id': 'codes.admin', 'label': 'Admin kody döretmek (diňe Baş ýönetim)', 'group': 'Dolandyryş'},
+    {'id': 'users.view', 'label': 'Ulanyjylary görmek', 'group': 'Dolandyryş'},
+    {'id': 'users.role', 'label': 'Rol bellemek', 'group': 'Dolandyryş'},
+    {'id': 'users.perms', 'label': 'Izin bellemek', 'group': 'Dolandyryş'},
+    {'id': 'enrollments.manage', 'label': 'Kurs ýazylmalaryny dolandyrmak', 'group': 'Dolandyryş'},
+    {'id': 'logs.view', 'label': 'Hereket loglaryny görmek', 'group': 'Loglar'},
+    {'id': 'logs.all', 'label': 'Ähli ulanyjylaryň loglaryny görmek', 'group': 'Loglar'},
+)
+PERM_IDS = tuple(p['id'] for p in PERM_CATALOG)
+
+ROLE_PERMS = {
+    'owner': set(PERM_IDS),
+    'admin': set(PERM_IDS) - {'codes.admin'},
+    'teacher': {
+        'content.course', 'content.lesson', 'content.exam', 'content.book',
+        'content.event', 'content.game', 'content.share',
+        'attendance.manage', 'attendance.session', 'exam.codes',
+    },
+    'student': set(),
+}
+
+
+def _perm_lists(raw):
+    """`perms` JSON-y (ýa-da dict) → (grant, deny) sanawlary."""
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw or '{}')
+        except Exception:
+            raw = {}
+    grant, deny = set(), set()
+    if isinstance(raw, dict):
+        for key, target in (('grant', grant), ('deny', deny), ('perms', grant)):
+            val = raw.get(key)
+            if isinstance(val, (list, tuple, set)):
+                target.update(str(x) for x in val if str(x) in PERM_IDS)
+    elif isinstance(raw, (list, tuple, set)):
+        grant.update(str(x) for x in raw if str(x) in PERM_IDS)
+    return grant, deny
+
+
+def effective_perms(role, raw=None):
+    """Rol deslapky hukuklary + grant − deny (owner hemişe ählisi)."""
+    base = set(ROLE_PERMS.get(role or 'student', set()))
+    if (role or '') == 'owner':
+        return base
+    grant, deny = _perm_lists(raw)
+    return (base | grant) - deny
+
+
+def user_perms(user):
+    if not user:
+        return set()
+    return effective_perms(user.get('role') or 'student', user.get('perms') or '{}')
+
+
+def has_perm(user, *needed):
+    if not user:
+        return False
+    have = user_perms(user)
+    return all(p in have for p in needed)
+
+
+def perm_payload(role, raw=None):
+    """Ulanyjy/kod üçin UI-a beriljek izin maglumaty."""
+    grant, deny = _perm_lists(raw)
+    return {'perms': sorted(effective_perms(role, raw)), 'grant': sorted(grant), 'deny': sorted(deny)}
+
+
+def clean_perm_input(value):
+    """Kod/ulanyjy üçin girizilen izinleri arassala → {'perms': [...], 'deny': [...]}."""
+    grant, deny = _perm_lists(value)
+    return {'perms': sorted(grant), 'deny': sorted(deny)}
+
+
+# ----------------------------------------------------------------------
+# Hereket (aktivite) logy — ulanyjylaryň ähli işleri (owner/admin hem)
+# ----------------------------------------------------------------------
+def log_activity(user, action, entity='', entity_id='', detail=None, ip=''):
+    """activity_log tablisasyna ýazýar (ýalňyşlyk işiň özüni bozmaz)."""
+    try:
+        u = user or {}
+        with db() as conn:
+            conn.execute(
+                'INSERT INTO activity_log(ts, user_id, email, name, role, action, entity, entity_id, detail, ip) '
+                'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                (now_ms(), u.get('id'), str(u.get('email') or ''), str(u.get('name') or ''),
+                 str(u.get('role') or ''), str(action)[:60], str(entity or '')[:40],
+                 str(entity_id or '')[:60],
+                 json.dumps(detail or {}, ensure_ascii=False)[:1000], str(ip or '')[:60]))
+            conn.commit()
+    except Exception:
+        pass
+
+
+def log_rows(conn, user, action_prefix='', who='', entity='', ts_from=0, ts_to=0, limit=100, offset=0):
+    """Log ýazgylaryny süzgüden geçirip gaýtarýar (jemi san bilen)."""
+    where, args = [], []
+    if not has_perm(user, 'logs.all'):
+        where.append('(user_id = ? OR email = ?)')
+        args += [user.get('id'), str(user.get('email') or '').lower()]
+    if action_prefix:
+        where.append('action LIKE ?')
+        args.append(str(action_prefix).replace('%', '') + '%')
+    if who:
+        like = '%' + str(who).lower() + '%'
+        where.append('(lower(email) LIKE ? OR lower(name) LIKE ? '
+                     'OR user_id IN (SELECT id FROM users WHERE code LIKE ?))')
+        args += [like, like, like]
+    if entity:
+        where.append('entity = ?')
+        args.append(entity)
+    if ts_from:
+        where.append('ts >= ?')
+        args.append(int(ts_from))
+    if ts_to:
+        where.append('ts <= ?')
+        args.append(int(ts_to))
+    sql = 'SELECT * FROM activity_log'
+    if where:
+        sql += ' WHERE ' + ' AND '.join(where)
+    total = conn.execute('SELECT COUNT(*) AS n FROM (' + sql + ')', args).fetchone()['n']
+    rows = conn.execute(sql + ' ORDER BY id DESC LIMIT ? OFFSET ?', args + [limit, offset]).fetchall()
+    out = []
+    for r in rows:
+        try:
+            detail = json.loads(r['detail'] or '{}')
+        except Exception:
+            detail = {}
+        out.append({'id': r['id'], 'ts': r['ts'], 'userId': r['user_id'], 'email': r['email'],
+                    'name': r['name'], 'role': r['role'], 'action': r['action'],
+                    'entity': r['entity'], 'entityId': r['entity_id'], 'detail': detail, 'ip': r['ip']})
+    return out, int(total)
+
+
+def _owner_emails():
+    """Baş ýönetim (owner) e-poçtalary: BILIM_OWNER_EMAIL ýa-da owner.local.json.
+
+    Diňe serwerde kesgitlenýär — UI-dan owner atanyp bilinmez.
+    """
+    raw = os.environ.get('BILIM_OWNER_EMAIL', '')
+    try:
+        with open(os.path.join(ROOT, 'owner.local.json'), 'r', encoding='utf-8') as fh:
+            local = json.load(fh)
+        if isinstance(local, dict):
+            val = local.get('owner') or local.get('emails') or ''
+            if isinstance(val, list):
+                raw += ',' + ','.join(str(x) for x in val)
+            elif isinstance(val, str):
+                raw += ',' + val
+    except Exception:
+        pass
+    return {e.strip().lower() for e in raw.split(',') if e.strip()}
+
+
+OWNER_EMAILS = _owner_emails()
+
+# Access code: BILIM-XXXX-XXXX (karışmayan nyşanlar), ömri iň köp 60 minut
+ACCESS_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+ACCESS_TTL_MAX_MIN = 60
+ACCESS_USES_MAX = 5000
+
+
+def db():
+    conn = sqlite3.connect(DB_PATH, timeout=6)
+    conn.row_factory = sqlite3.Row
+    conn.execute('PRAGMA journal_mode=WAL')
+    conn.execute('PRAGMA foreign_keys=ON')
+    return conn
+
+
+def init_db():
+    with db() as conn:
+        conn.executescript(SCHEMA)
+        cols = {r['name'] for r in conn.execute('PRAGMA table_info(messages)')}
+        if 'kind' not in cols:
+            conn.execute("ALTER TABLE messages ADD COLUMN kind TEXT NOT NULL DEFAULT 'text'")
+        if 'meta' not in cols:
+            conn.execute("ALTER TABLE messages ADD COLUMN meta TEXT NOT NULL DEFAULT '{}'")
+        ucols = {r['name'] for r in conn.execute('PRAGMA table_info(users)')}
+        if 'code' not in ucols:
+            conn.execute('ALTER TABLE users ADD COLUMN code TEXT')
+        if 'perms' not in ucols:
+            conn.execute("ALTER TABLE users ADD COLUMN perms TEXT NOT NULL DEFAULT '{}'")
+        ccols = {r['name'] for r in conn.execute('PRAGMA table_info(content)')}
+        for col, decl in (('owner_id', 'INTEGER'), ('owner_name', 'TEXT'), ('owner_role', 'TEXT')):
+            if col not in ccols:
+                conn.execute('ALTER TABLE content ADD COLUMN %s %s' % (col, decl))
+        acols = {r['name'] for r in conn.execute('PRAGMA table_info(access_codes)')}
+        if acols and 'meta' not in acols:
+            conn.execute("ALTER TABLE access_codes ADD COLUMN meta TEXT NOT NULL DEFAULT '{}'")
+        ecols = {r['name'] for r in conn.execute('PRAGMA table_info(email_codes)')}
+        if 'access_code' not in ecols:
+            conn.execute('ALTER TABLE email_codes ADD COLUMN access_code TEXT')
+        conn.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_code ON users(code)')
+        conn.commit()
+        seed_content(conn)
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
+
+
+def now_ms():
+    return int(time.time() * 1000)
+
+
+# ----------------------------------------------------------------------
+# Hesap yardımcıları
+# ----------------------------------------------------------------------
+def hash_password(password, salt=None):
+    salt = salt or secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac('sha256', password.encode('utf-8'), salt.encode('utf-8'), 120000)
+    return salt, digest.hex()
+
+
+def verify_password(password, salt, expected):
+    return hmac.compare_digest(hash_password(password, salt)[1], expected)
+
+
+# ----------------------------------------------------------------------
+# Giriş tassyklaýyş kody (e-poçta bilen)
+# ----------------------------------------------------------------------
+def _code_digest(code, salt):
+    return hashlib.sha256((str(code) + salt).encode('utf-8')).hexdigest()
+
+
+def issue_login_code(email, role=None, pw_salt=None, pw_hash=None, access_code=None, resend=False):
+    """6 sanly kod döredip DB-de saklaýar. (code, error) gaýtarýar."""
+    now = now_ms()
+    with CODE_LOCK:
+        with db() as conn:
+            row = conn.execute('SELECT * FROM email_codes WHERE email = ?', (email,)).fetchone()
+            if resend and row and now - int(row['created']) < CODE_RESEND_MS:
+                wait = int((CODE_RESEND_MS - (now - int(row['created']))) / 1000) + 1
+                return None, 'Kod ýakynda iberildi. %d sekuntdan soň täzeden iberip bilersiňiz.' % wait
+            code = '%06d' % secrets.randbelow(1000000)
+            salt = secrets.token_hex(8)
+            conn.execute(
+                'INSERT INTO email_codes(email, code_hash, salt, expires, attempts, created, role, pw_salt, pw_hash, access_code) '
+                'VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?) '
+                'ON CONFLICT(email) DO UPDATE SET code_hash = excluded.code_hash, salt = excluded.salt, '
+                'expires = excluded.expires, attempts = 0, created = excluded.created, '
+                'role = COALESCE(excluded.role, email_codes.role), '
+                'pw_salt = COALESCE(excluded.pw_salt, email_codes.pw_salt), '
+                'pw_hash = COALESCE(excluded.pw_hash, email_codes.pw_hash), '
+                'access_code = COALESCE(excluded.access_code, email_codes.access_code)',
+                (email, _code_digest(code, salt), salt, now + CODE_TTL_MS, now, role, pw_salt, pw_hash, access_code))
+            conn.commit()
+    return code, None
+
+
+def drop_login_code(email):
+    with db() as conn:
+        conn.execute('DELETE FROM email_codes WHERE email = ?', (email,))
+        conn.commit()
+
+
+def row_user(row):
+    keys = row.keys()
+    role = row['role']
+    raw = (row['perms'] if 'perms' in keys else '') or '{}'
+    grant, deny = _perm_lists(raw)
+    return {
+        'id': row['id'], 'email': row['email'], 'name': row['name'],
+        'role': role, 'code': (row['code'] if 'code' in keys else '') or '',
+        'created': row['created'] if 'created' in keys else 0,
+        'perms': sorted(effective_perms(role, raw)),
+        'permGrant': sorted(grant), 'permDeny': sorted(deny),
+    }
+
+
+# ----------------------------------------------------------------------
+# Ulanyjy ID-si we access code-lar
+# ----------------------------------------------------------------------
+def gen_user_code(conn, role):
+    """Ulanyjy ID-si: okuwçy 2026xxxxxx (10 hane), personel xxxxxx (6 hane)."""
+    for _ in range(300):
+        n = secrets.randbelow(1000000)
+        code = ('2026%06d' % n) if role == 'student' else ('%06d' % n)
+        if not conn.execute('SELECT 1 FROM users WHERE code = ?', (code,)).fetchone():
+            return code
+    raise ValueError('ID generasiýasy başartmady')
+
+
+def ensure_user_code(conn, row):
+    """ID-si ýok bolsa döredip, täzelenen haty gaýtarýar."""
+    if row is None:
+        return None
+    if (row['code'] if 'code' in row.keys() else '') or '':
+        return row
+    conn.execute('UPDATE users SET code = ? WHERE id = ?', (gen_user_code(conn, row['role']), row['id']))
+    conn.commit()
+    return conn.execute('SELECT * FROM users WHERE id = ?', (row['id'],)).fetchone()
+
+
+def normalize_access_code(raw):
+    """'bilim abcd 1234' → 'BILIM-ABCD-1234' (nädogry bolsa '')."""
+    s = re.sub(r'[^A-Za-z0-9]', '', str(raw or '')).upper()
+    if not s.startswith('BILIM') or len(s) != 13:
+        return ''
+    body = s[5:]
+    return 'BILIM-%s-%s' % (body[:4], body[4:])
+
+
+def find_access_code(conn, raw):
+    """(row, error) — işjeň, möhleti gutarmadyk, ulanyş haky bar kod."""
+    code = normalize_access_code(raw)
+    if not code:
+        return None, 'Access code nädogry formatda'
+    row = conn.execute('SELECT * FROM access_codes WHERE code = ?', (code,)).fetchone()
+    if not row:
+        return None, 'Access code tapylmady'
+    if int(row['revoked']):
+        return None, 'Access code işjeň däl'
+    if int(row['uses_left']) <= 0:
+        return None, 'Access code-yň ulanyş haky gutardy'
+    if int(row['expires']) < now_ms():
+        return None, 'Access code-yň möhleti gutardy'
+    return row, None
+
+
+def consume_access_code(conn, code):
+    row = conn.execute('SELECT * FROM access_codes WHERE code = ?', (code,)).fetchone()
+    if not row:
+        return
+    left = max(0, int(row['uses_left']) - 1)
+    conn.execute('UPDATE access_codes SET uses_left = ? WHERE code = ?', (left, code))
+    conn.commit()
+
+
+def new_access_code(conn, role, minutes, uses, created_by, note='', purpose='invite', course_id=None, meta=None):
+    """Täze access code döredýär. (row, error) gaýtarýar."""
+    if role not in ('admin', 'teacher', 'student'):
+        return None, 'nädogry rol'
+    try:
+        minutes = int(minutes)
+    except (TypeError, ValueError):
+        minutes = ACCESS_TTL_MAX_MIN
+    if minutes < 1 or minutes > ACCESS_TTL_MAX_MIN:
+        return None, 'Möhlet 1–%d minut bolmaly' % ACCESS_TTL_MAX_MIN
+    try:
+        uses = int(uses)
+    except (TypeError, ValueError):
+        uses = 1
+    if uses < 1 or uses > ACCESS_USES_MAX:
+        return None, 'Ulanyş sany 1–%d bolmaly' % ACCESS_USES_MAX
+    now = now_ms()
+    for _ in range(50):
+        left = ''.join(secrets.choice(ACCESS_ALPHABET) for _ in range(4))
+        right = ''.join(secrets.choice(ACCESS_ALPHABET) for _ in range(4))
+        code = 'BILIM-%s-%s' % (left, right)
+        if conn.execute('SELECT 1 FROM access_codes WHERE code = ?', (code,)).fetchone():
+            continue
+        cur = conn.execute(
+            'INSERT INTO access_codes(code, role, purpose, uses_total, uses_left, expires, created_by, '
+            'created_by_name, created, note, course_id, meta) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            (code, role, purpose, uses, uses, now + minutes * 60000, created_by['id'],
+             created_by.get('name') or '', now, str(note or '')[:120], course_id,
+             json.dumps(meta or {}, ensure_ascii=False)))
+        conn.commit()
+        return conn.execute('SELECT * FROM access_codes WHERE id = ?', (cur.lastrowid,)).fetchone(), None
+    return None, 'Kod generasiýasy başartmady'
+
+
+# ----------------------------------------------------------------------
+# Mazmun (content): kurslar, sapaklar, synaglar, çäreler, kitaplar, oýunlar, otaglar
+# ----------------------------------------------------------------------
+CONTENT_KINDS = ('course', 'lesson', 'exam', 'book', 'game', 'event', 'room')
+CONTENT_SECTION = {'course': 'courses', 'lesson': 'lessons', 'exam': 'exams', 'event': 'events',
+                   'book': 'books', 'game': 'games', 'room': 'rooms'}
+
+
+def seed_content(conn):
+    """Boş `content` tablisasyny `seed.json`-dan doldurýar (bir gezek)."""
+    if conn.execute('SELECT 1 FROM content LIMIT 1').fetchone():
+        return 0
+    try:
+        with open(os.path.join(ROOT, 'seed.json'), 'r', encoding='utf-8') as fh:
+            seed = json.load(fh)
+    except Exception:
+        return 0
+    now = now_ms()
+    n = 0
+    for kind, section in CONTENT_SECTION.items():
+        for i, item in enumerate(seed.get(section) or []):
+            if not isinstance(item, dict):
+                continue
+            key = str(item.get('id') or item.get('name') or item.get('title') or '')
+            title = str(item.get('title') or item.get('name') or '')
+            conn.execute(
+                'INSERT INTO content(kind, key, title, data, sort, created, updated) VALUES (?,?,?,?,?,?,?)',
+                (kind, key, title, json.dumps(item, ensure_ascii=False), i, now, now))
+            n += 1
+    conn.commit()
+    return n
+
+
+def row_content(row):
+    try:
+        data = json.loads(row['data'])
+    except Exception:
+        data = {}
+    if not isinstance(data, dict):
+        data = {'value': data}
+    keys = row.keys()
+    data['_id'] = row['id']
+    data['_kind'] = row['kind']
+    data['_key'] = row['key'] or ''
+    data['_sort'] = row['sort']
+    owner_id = row['owner_id'] if 'owner_id' in keys else None
+    data['_owner'] = ({
+        'id': owner_id,
+        'name': (row['owner_name'] if 'owner_name' in keys else '') or '',
+        'role': (row['owner_role'] if 'owner_role' in keys else '') or '',
+    } if owner_id else None)
+    if not data.get('id'):
+        data['id'] = row['key'] or str(row['id'])
+    return data
+
+
+def content_list(conn, kind=None):
+    if kind:
+        rows = conn.execute('SELECT * FROM content WHERE kind = ? ORDER BY sort, id', (kind,)).fetchall()
+    else:
+        rows = conn.execute('SELECT * FROM content ORDER BY kind, sort, id').fetchall()
+    return [row_content(r) for r in rows]
+
+
+def content_rooms():
+    """{oda ady: esasy agza sany} — `content` (kind=room); boş bolsa BUILTIN_ROOMS."""
+    with db() as conn:
+        rows = conn.execute("SELECT * FROM content WHERE kind = 'room' ORDER BY sort, id").fetchall()
+    out = {}
+    for r in rows:
+        item = row_content(r)
+        name = str(item.get('name') or item.get('title') or '').strip()
+        if not name:
+            continue
+        try:
+            out[name] = int(item.get('members') or 0)
+        except (TypeError, ValueError):
+            out[name] = 0
+    return out or dict(BUILTIN_ROOMS)
+
+
+def save_content(conn, kind, data, cid=None, owner=None):
+    """content hatyny döredýär/üpditleýär. (row, error)."""
+    if kind not in CONTENT_KINDS:
+        return None, 'nädogry mazmun görnüşi'
+    if not isinstance(data, dict):
+        return None, 'maglumat obýekt bolmaly'
+    clean = {k: v for k, v in data.items() if not str(k).startswith('_')}
+    key = str(clean.get('id') or clean.get('name') or clean.get('title') or '')
+    title = str(clean.get('title') or clean.get('name') or '')
+    if not title:
+        return None, 'ady (title) hökman'
+    now = now_ms()
+    payload = json.dumps(clean, ensure_ascii=False)
+    if cid is None:
+        sort = conn.execute('SELECT COALESCE(MAX(sort), 0) + 1 AS n FROM content WHERE kind = ?', (kind,)).fetchone()['n']
+        own = owner or {}
+        owner_id = own.get('id') or clean.get('authorId') or None
+        owner_name = own.get('name') or clean.get('byName') or ''
+        owner_role = own.get('role') or ''
+        cur = conn.execute(
+            'INSERT INTO content(kind, key, title, data, sort, created, updated, owner_id, owner_name, owner_role) '
+            'VALUES (?,?,?,?,?,?,?,?,?,?)',
+            (kind, key, title, payload, int(clean.get('sort') or sort), now, now,
+             owner_id, owner_name, owner_role))
+        conn.commit()
+        return conn.execute('SELECT * FROM content WHERE id = ?', (cur.lastrowid,)).fetchone(), None
+    row = conn.execute('SELECT * FROM content WHERE id = ?', (cid,)).fetchone()
+    if not row:
+        return None, 'ýazgy tapylmady'
+    conn.execute('UPDATE content SET key = ?, title = ?, data = ?, updated = ? WHERE id = ?',
+                 (key, title, payload, now, cid))
+    conn.commit()
+    return conn.execute('SELECT * FROM content WHERE id = ?', (cid,)).fetchone(), None
+
+
+def content_shared_with(conn, content_id, user_id):
+    """Şu ulanyja şu mazmun paýlaşylanmy? (can_edit bilen)."""
+    if not content_id or not user_id:
+        return None
+    return conn.execute(
+        'SELECT * FROM content_shares WHERE content_id = ? AND user_id = ?',
+        (content_id, user_id)).fetchone()
+
+
+def content_can_edit(conn, user, row):
+    """Mazmuny üýtgetmek/pozmak hukugy: owner/admin, eýesi ýa-da paýlaşylan."""
+    if not user or row is None:
+        return False
+    kind = row['kind'] if not isinstance(row, dict) else row['kind']
+    if not has_perm(user, 'content.%s' % kind):
+        return False
+    if user.get('role') in ('owner', 'admin'):
+        return True
+    keys = row.keys()
+    owner_id = row['owner_id'] if 'owner_id' in keys else None
+    if owner_id and int(owner_id) == int(user['id']):
+        return True
+    share = content_shared_with(conn, row['id'], user['id'])
+    return bool(share and int(share['can_edit']))
+
+
+def content_item_for_user(conn, item, user):
+    """row_content çykysyna `_canEdit` goşýar (sazlamalar üçin)."""
+    item['_canEdit'] = False
+    if not user:
+        return item
+    if has_perm(user, 'content.%s' % item.get('_kind', '')):
+        if user.get('role') in ('owner', 'admin'):
+            item['_canEdit'] = True
+        else:
+            own = item.get('_owner') or {}
+            if own.get('id') and int(own['id']) == int(user['id']):
+                item['_canEdit'] = True
+            elif content_shared_with(conn, item.get('_id'), user['id']):
+                item['_canEdit'] = True
+    return item
+
+
+def _json_or_empty(raw):
+    try:
+        val = json.loads(raw or '{}')
+        return val if isinstance(val, dict) else {}
+    except Exception:
+        return {}
+
+
+def apply_course_code(conn, user, code_row):
+    """Kurs kody: okuwçyny kursa ýazýar (mugallym + synp meta-dan)."""
+    if not code_row or (code_row['purpose'] or '') != 'course':
+        return False
+    cid = str(code_row['course_id'] or '').strip()
+    if not cid:
+        return False
+    meta = _json_or_empty(code_row['meta'] if 'meta' in code_row.keys() else '{}')
+    now = now_ms()
+    conn.execute(
+        'INSERT INTO enrollments(user_id, course_id, teacher, cls, cls_id, time, room, created) '
+        'VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(user_id, course_id) DO UPDATE SET '
+        'teacher = excluded.teacher, cls = excluded.cls, cls_id = excluded.cls_id, '
+        'time = excluded.time, room = excluded.room',
+        (user['id'], cid, str(meta.get('teacher') or ''), str(meta.get('cls') or ''),
+         str(meta.get('clsId') or ''), str(meta.get('time') or ''), str(meta.get('room') or ''), now))
+    conn.commit()
+    return True
+
+
+def apply_code_perms(conn, user, code_row):
+    """Access code-yň meta-syndaky izinleri ulanyja geçirýär (kod döredilende saýlanan izinler)."""
+    if not code_row or user is None:
+        return user
+    meta = _json_or_empty(code_row['meta'] if 'meta' in code_row.keys() else '{}')
+    if 'perms' not in meta and 'deny' not in meta:
+        return user
+    grant, deny = _perm_lists({'grant': meta.get('perms') or [], 'deny': meta.get('deny') or []})
+    conn.execute('UPDATE users SET perms = ? WHERE id = ?',
+                 (json.dumps({'grant': sorted(grant), 'deny': sorted(deny)}, ensure_ascii=False), user['id']))
+    conn.commit()
+    return conn.execute('SELECT * FROM users WHERE id = ?', (user['id'],)).fetchone()
+
+
+def apply_code_shares(conn, user, code_row):
+    """Kodyň `meta.shared` sanawyndaky mazmunlara ortake erişim berýär (diňe personel üçin)."""
+    if not code_row or user is None or user['role'] not in STAFF_ROLES:
+        return
+    meta = _json_or_empty(code_row['meta'] if 'meta' in code_row.keys() else '{}')
+    ids = meta.get('shared') if isinstance(meta.get('shared'), list) else []
+    now = now_ms()
+    for cid in ids[:50]:
+        try:
+            crow = conn.execute('SELECT id, owner_id FROM content WHERE id = ?', (int(cid),)).fetchone()
+        except (TypeError, ValueError):
+            crow = None
+        if not crow:
+            continue
+        if crow['owner_id'] and int(crow['owner_id']) == int(user['id']):
+            continue
+        conn.execute(
+            'INSERT INTO content_shares(content_id, user_id, can_edit, created_by, created) '
+            'VALUES (?, ?, 1, ?, ?) ON CONFLICT(content_id, user_id) DO UPDATE SET can_edit = 1',
+            (crow['id'], user['id'], code_row['created_by'], now))
+    conn.commit()
+
+
+def row_access_code(row):
+    now = now_ms()
+    left = int(row['uses_left'])
+    exp = int(row['expires'])
+    if int(row['revoked']):
+        status = 'revoked'
+    elif left <= 0:
+        status = 'used'
+    elif exp < now:
+        status = 'expired'
+    else:
+        status = 'active'
+    meta = _json_or_empty(row['meta'] if 'meta' in row.keys() else '{}')
+    return {
+        'id': row['id'], 'code': row['code'], 'role': row['role'], 'purpose': row['purpose'],
+        'usesTotal': int(row['uses_total']), 'usesLeft': left, 'expires': exp,
+        'minutesLeft': max(0, int((exp - now) / 60000)),
+        'createdBy': row['created_by'], 'createdByName': row['created_by_name'] or '',
+        'created': row['created'], 'revoked': bool(row['revoked']), 'note': row['note'] or '',
+        'status': status,
+        'courseId': row['course_id'] or '',
+        'meta': meta,
+        'permGrant': meta.get('perms') or [], 'permDeny': meta.get('deny') or [],
+        'shared': meta.get('shared') or [],
+        'perms': sorted(effective_perms(row['role'], {'grant': meta.get('perms') or [],
+                                                      'deny': meta.get('deny') or []})),
+    }
+
+
+def user_for_token(token):
+    if not token:
+        return None
+    with db() as conn:
+        row = conn.execute(
+            'SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?',
+            (token,)).fetchone()
+    return dict(row) if row else None
+
+
+def new_session(user_id):
+    token = secrets.token_urlsafe(32)
+    with db() as conn:
+        conn.execute('INSERT INTO sessions(token, user_id, created) VALUES (?, ?, ?)',
+                     (token, user_id, now_ms()))
+        conn.commit()
+    return token
+
+
+def default_progress():
+    return {
+        'xp': 0, 'courses': {}, 'enroll': {}, 'collection': [],
+        'quiz': {'best': 0, 'last': 0, 'plays': 0}, 'exams': {},
+        'video': {}, 'videoCurrent': '', 'rooms': [], 'chats': {},
+        'events': [], 'notifRead': [], 'ai': [], 'memory': {'best': None}, 'math': {'best': 0},
+    }
+
+
+def load_progress(user_id):
+    with db() as conn:
+        row = conn.execute('SELECT data FROM progress WHERE user_id = ?', (user_id,)).fetchone()
+    if not row:
+        merged = default_progress()
+        merged['enroll'] = _enroll_map(user_id)
+        return merged
+    try:
+        data = json.loads(row['data'])
+    except Exception:
+        data = default_progress()
+    merged = default_progress()
+    merged.update(data or {})
+    merged['enroll'] = _enroll_map(user_id)
+    return merged
+
+
+def _enroll_map(user_id):
+    """Okuwçynyň kurs ýazgylary (enrollments tablisasyndan)."""
+    with db() as conn:
+        rows = conn.execute('SELECT * FROM enrollments WHERE user_id = ? ORDER BY id', (user_id,)).fetchall()
+    return {r['course_id']: {'id': r['id'], 'teacher': r['teacher'], 'cls': r['cls'], 'clsId': r['cls_id'],
+                            'time': r['time'], 'room': r['room'], 'at': r['created']} for r in rows}
+
+
+def save_progress(user_id, data):
+    enroll = None
+    if isinstance(data, dict):
+        enroll = data.pop('enroll', None)
+    with db() as conn:
+        conn.execute(
+            'INSERT INTO progress(user_id, data, updated) VALUES (?, ?, ?) '
+            'ON CONFLICT(user_id) DO UPDATE SET data = excluded.data, updated = excluded.updated',
+            (user_id, json.dumps(data, ensure_ascii=False), now_ms()))
+        if isinstance(enroll, dict):
+            keep = []
+            for cid, e in enroll.items():
+                if not isinstance(e, dict):
+                    continue
+                keep.append(str(cid))
+                conn.execute(
+                    'INSERT INTO enrollments(user_id, course_id, teacher, cls, cls_id, time, room, created) '
+                    'VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(user_id, course_id) DO UPDATE SET '
+                    'teacher = excluded.teacher, cls = excluded.cls, cls_id = excluded.cls_id, '
+                    'time = excluded.time, room = excluded.room',
+                    (user_id, str(cid), str(e.get('teacher') or ''), str(e.get('cls') or ''),
+                     str(e.get('clsId') or ''), str(e.get('time') or ''), str(e.get('room') or ''),
+                     int(e.get('at') or now_ms())))
+            if keep:
+                marks = ','.join('?' for _ in keep)
+                conn.execute('DELETE FROM enrollments WHERE user_id = ? AND course_id NOT IN (%s)' % marks,
+                             [user_id] + keep)
+            else:
+                conn.execute('DELETE FROM enrollments WHERE user_id = ?', (user_id,))
+        conn.commit()
+
+
+# ----------------------------------------------------------------------
+# Ýoklama (gatnaşyk) — ilkinji açylyşda nusgaly taryh döredilýär
+# ----------------------------------------------------------------------
+ATT_SEED_LOCK = threading.Lock()
+
+def seed_attendance(user_id, email):
+    """Täze okuwçy üçin kesgitli (deterministik) nusgaly ýoklama taryhy."""
+    state = (sum(ord(ch) for ch in email) * 31 + user_id * 17) % 2147483647 or 7
+
+    def nxt():
+        nonlocal state
+        state = (state * 1103515245 + 12345) & 0x7fffffff
+        return state
+
+    rows = []
+    now = time.time()
+    for i in range(1, 13):
+        day = time.strftime('%Y-%m-%d', time.localtime(now - i * 3 * 86400))
+        course = ATT_COURSES[nxt() % len(ATT_COURSES)]
+        r = nxt() % 10
+        status = 'present' if r < 6 else ('late' if r == 6 else ('absent' if r == 7 else ('excused' if r == 8 else 'present')))
+        rows.append((user_id, course, day, status, '', 0, now_ms()))
+    with db() as conn:
+        conn.executemany(
+            'INSERT INTO attendance(user_id, course, date, status, note, marked_by, created) '
+            'VALUES (?, ?, ?, ?, ?, ?, ?)', rows)
+        conn.commit()
+    return rows
+
+
+def attendance_rows(user_id):
+    with db() as conn:
+        rows = conn.execute(
+            'SELECT * FROM attendance WHERE user_id = ? ORDER BY date DESC, id DESC', (user_id,)).fetchall()
+    return [{'id': r['id'], 'course': r['course'], 'date': r['date'],
+             'status': r['status'], 'note': r['note']} for r in rows]
+
+
+def ensure_attendance(user_id, email, role):
+    """Okuwçyda ýazgy ýok bolsa nusgaly taryhy bir gezek döredýär (bäsdeşlik howpsuz)."""
+    records = attendance_rows(user_id)
+    if records or role != 'student':
+        return records
+    with ATT_SEED_LOCK:
+        if not attendance_rows(user_id):
+            seed_attendance(user_id, email)
+    return attendance_rows(user_id)
+
+
+# ----------------------------------------------------------------------
+# Canly ýoklama sessiýasy (attendance mody): kod/QR + konum barlagy
+# ----------------------------------------------------------------------
+ATT_GEO_DEFAULT_M = 80
+ATT_GEO_MIN_M = 10
+ATT_GEO_MAX_M = 5000
+ATT_LATE_AFTER_MS = 10 * 60 * 1000      # başlangyçdan 10 minutdan soň «giç»
+ATT_SESSION_MAX_MIN = 480               # iň köp 8 sagat
+ATT_EARLY_MS = 5 * 60 * 1000            # başlamazdan 5 minut öň hem belläp bolýar
+ATT_CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+
+
+def haversine_m(lat1, lng1, lat2, lng2):
+    """Iki nokat aralygyndaky uzaklyk (metr)."""
+    try:
+        r = 6371000.0
+        p1, p2 = math.radians(float(lat1)), math.radians(float(lat2))
+        dp = p2 - p1
+        dl = math.radians(float(lng2) - float(lng1))
+        a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+        return int(round(2 * r * math.asin(min(1.0, math.sqrt(a)))))
+    except (TypeError, ValueError):
+        return -1
+
+
+def normalize_att_code(raw):
+    """'att k7m 2qp' → 'K7M2QP' (diňe harplar/sanlar, uly harp)."""
+    return re.sub(r'[^A-Z0-9]', '', str(raw or '').upper())
+
+
+def new_att_code(conn):
+    for _ in range(60):
+        code = ''.join(secrets.choice(ATT_CODE_CHARS) for _ in range(6))
+        if not conn.execute('SELECT 1 FROM att_sessions WHERE code = ?', (code,)).fetchone():
+            return code
+    raise ValueError('Att kod generasiýasy başartmady')
+
+
+def row_att_session(row, now=None):
+    now = now_ms() if now is None else now
+    starts, ends = int(row['starts']), int(row['ends'])
+    status = row['status']
+    if status == 'open' and ends < now:
+        state = 'expired'
+    elif status == 'open' and starts - ATT_EARLY_MS > now:
+        state = 'scheduled'
+    else:
+        state = status
+    return {
+        'id': row['id'], 'code': row['code'], 'courseId': row['course_id'],
+        'courseTitle': row['course_title'], 'cls': row['cls'] or '', 'clsId': row['cls_id'] or '',
+        'teacherId': row['teacher_id'], 'teacherName': row['teacher_name'] or '',
+        'date': row['date'], 'starts': starts, 'ends': ends,
+        'minutesLeft': max(0, int((ends - now) / 60000)),
+        'geoOn': bool(row['geo_on']), 'lat': row['lat'], 'lng': row['lng'],
+        'radiusM': int(row['radius_m'] or ATT_GEO_DEFAULT_M),
+        'status': status, 'state': state, 'closedAt': row['closed_at'], 'created': row['created'],
+    }
+
+
+# ----------------------------------------------------------------------
+# WebSocket yardımcıları (RFC 6455, tek dosya)
+# ----------------------------------------------------------------------
+WS_LOCK = threading.Lock()
+ROOM_CLIENTS = {}  # oda -> [Client, ...]
+
+
+class Client:
+    def __init__(self, wfile, user):
+        self.wfile = wfile
+        self.user = user
+        self.room = None
+        self.lock = threading.Lock()
+        self.alive = True
+
+    def send(self, obj):
+        if not self.alive:
+            return
+        try:
+            payload = json.dumps(obj, ensure_ascii=False).encode('utf-8')
+            with self.lock:
+                self.wfile.write(ws_frame(payload))
+                self.wfile.flush()
+        except Exception:
+            self.alive = False
+
+
+def ws_frame(payload, opcode=0x1):
+    header = bytearray([0x80 | opcode])
+    n = len(payload)
+    if n < 126:
+        header.append(n)
+    elif n < 65536:
+        header.append(126)
+        header += struct.pack('>H', n)
+    else:
+        header.append(127)
+        header += struct.pack('>Q', n)
+    return bytes(header) + payload
+
+
+def ws_broadcast(room, obj, exclude=None):
+    with WS_LOCK:
+        targets = list(ROOM_CLIENTS.get(room, []))
+    for client in targets:
+        if client is exclude:
+            continue
+        client.send(obj)
+
+
+def ws_presence(room):
+    with WS_LOCK:
+        clients = list(ROOM_CLIENTS.get(room, []))
+    names = []
+    for c in clients:
+        if c.alive and c.user['name'] not in names:
+            names.append(c.user['name'])
+    ws_broadcast(room, {'type': 'presence', 'room': room, 'online': len(clients), 'names': names})
+
+
+def ws_join(client, room):
+    client.room = room
+    with WS_LOCK:
+        ROOM_CLIENTS.setdefault(room, []).append(client)
+    client.send({'type': 'history', 'room': room, 'messages': load_messages(room)})
+    ws_presence(room)
+
+
+def ws_leave(client):
+    room = client.room
+    if not room:
+        return
+    with WS_LOCK:
+        clients = ROOM_CLIENTS.get(room, [])
+        if client in clients:
+            clients.remove(client)
+        if not clients:
+            ROOM_CLIENTS.pop(room, None)
+    client.room = None
+    ws_presence(room)
+
+
+def _clean_meta(raw):
+    """Meta maglumaty: diňe JSON obýekti, uzynlygy çäkli."""
+    if not isinstance(raw, dict):
+        return {}
+    try:
+        text = json.dumps(raw, ensure_ascii=False)
+    except Exception:
+        return {}
+    if len(text) > 4000:
+        return {}
+    return raw
+
+
+def save_message(room, user, text, kind='text', meta=None):
+    ts = now_ms()
+    meta = _clean_meta(meta)
+    with db() as conn:
+        cur = conn.execute(
+            'INSERT INTO messages(room, user_id, name, text, ts, kind, meta) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            (room, user['id'], user['name'], text, ts, kind, json.dumps(meta, ensure_ascii=False)))
+        row_id = cur.lastrowid
+        conn.commit()
+    return {'id': row_id, 'user': user['id'], 'name': user['name'], 'text': text,
+            'ts': ts, 'kind': kind, 'meta': meta}
+
+
+def _row_message(r):
+    try:
+        meta = json.loads(r['meta'] or '{}')
+    except Exception:
+        meta = {}
+    return {'id': r['id'], 'user': r['user_id'], 'name': r['name'], 'text': r['text'],
+            'ts': r['ts'], 'kind': r['kind'] or 'text', 'meta': meta if isinstance(meta, dict) else {}}
+
+
+def load_messages(room, limit=60):
+    with db() as conn:
+        rows = conn.execute(
+            'SELECT id, user_id, name, text, ts, kind, meta FROM messages WHERE room = ? '
+            'ORDER BY id DESC LIMIT ?', (room, limit)).fetchall()
+    return [_row_message(r) for r in reversed(rows)]
+
+
+def apply_poll_vote(msg_id, user_id, option):
+    """Poll hatyna ses bermek; täzelenen haty gaýtarýar (ýa-da None)."""
+    with db() as conn:
+        row = conn.execute('SELECT * FROM messages WHERE id = ?', (msg_id,)).fetchone()
+        if not row or (row['kind'] or 'text') != 'poll':
+            return None
+        try:
+            meta = json.loads(row['meta'] or '{}')
+        except Exception:
+            meta = {}
+        options = meta.get('options') or []
+        if not isinstance(option, int) or option < 0 or option >= len(options):
+            return None
+        votes = meta.get('votes') or [0] * len(options)
+        if len(votes) != len(options):
+            votes = [0] * len(options)
+        voters = meta.get('voters') or {}
+        prev = voters.get(str(user_id))
+        if prev == option:
+            return None
+        if isinstance(prev, int) and 0 <= prev < len(votes):
+            votes[prev] = max(0, votes[prev] - 1)
+        votes[option] += 1
+        voters[str(user_id)] = option
+        meta['votes'] = votes
+        meta['voters'] = voters
+        conn.execute('UPDATE messages SET meta = ? WHERE id = ?',
+                     (json.dumps(meta, ensure_ascii=False), msg_id))
+        conn.commit()
+        row = conn.execute('SELECT * FROM messages WHERE id = ?', (msg_id,)).fetchone()
+    return _row_message(row)
+
+
+# ----------------------------------------------------------------------
+# HTTP / API / WebSocket işleyicisi
+# ----------------------------------------------------------------------
+class Handler(SimpleHTTPRequestHandler):
+    # PWA manifesti üçin dogry MIME (Pythonyň map-ynda ýok)
+    extensions_map = {
+        **SimpleHTTPRequestHandler.extensions_map,
+        '.webmanifest': 'application/manifest+json',
+    }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=ROOT, **kwargs)
+
+    # ---------- ortak yardımcılar ----------
+    def log_message(self, fmt, *args):
+        sys.stderr.write('%s - %s\n' % (self.address_string(), fmt % args))
+
+    def _send_json(self, status, obj):
+        body = json.dumps(obj, ensure_ascii=False).encode('utf-8')
+        self.send_response(status)
+        self.send_header('Content-Type', 'application/json; charset=utf-8')
+        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Cache-Control', 'no-store')
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except Exception:
+            pass
+
+    def _read_json(self):
+        try:
+            length = int(self.headers.get('Content-Length') or 0)
+        except ValueError:
+            length = 0
+        if length <= 0:
+            return {}
+        if length > 8_000_000:
+            raise ValueError('payload too large')
+        raw = self.rfile.read(length)
+        try:
+            return json.loads(raw.decode('utf-8'))
+        except Exception:
+            raise ValueError('invalid json')
+
+    def _token(self):
+        auth = self.headers.get('Authorization') or ''
+        if auth.lower().startswith('bearer '):
+            return auth[7:].strip()
+        return ''
+
+    def _user(self):
+        return user_for_token(self._token())
+
+    def _require_user(self):
+        user = self._user()
+        if not user:
+            self._send_json(401, {'error': 'giriş talap edilýär'})
+        return user
+
+    # ---------- statik dosyalar (Range destekli) ----------
+    def send_head(self):
+        self._range_len = None
+        path = self.translate_path(self.path)
+        # Kodyň, maglumat bazasynyň we AI açarynyň üstünden HTTP arkaly okalmazlygy
+        rel = os.path.relpath(path, ROOT).replace(os.sep, '/')
+        if rel.startswith('..'):
+            rel = ''
+        if rel.endswith('.py') or rel.endswith('.log') or '.db' in rel or rel == 'ai.local.json' or rel.startswith('.git'):
+            self.send_error(404, 'Not Found')
+            return None
+        header = self.headers.get('Range')
+        if not header or os.path.isdir(path) or not os.path.exists(path):
+            return super().send_head()
+        match = RANGE_RE.match(header.strip())
+        if not match:
+            return super().send_head()
+        size = os.path.getsize(path)
+        start = int(match.group(1)) if match.group(1) else 0
+        end = int(match.group(2)) if match.group(2) else size - 1
+        if start >= size or start > end:
+            self.send_error(416, 'Requested Range Not Satisfiable')
+            return None
+        end = min(end, size - 1)
+        length = end - start + 1
+        handle = open(path, 'rb')
+        handle.seek(start)
+        self._range_len = length
+        self.send_response(206)
+        self.send_header('Content-Type', self.guess_type(path))
+        self.send_header('Accept-Ranges', 'bytes')
+        self.send_header('Content-Range', 'bytes %d-%d/%d' % (start, end, size))
+        self.send_header('Content-Length', str(length))
+        self.end_headers()
+        return handle
+
+    def copyfile(self, source, outputfile):
+        remaining = getattr(self, '_range_len', None)
+        if remaining is None:
+            return super().copyfile(source, outputfile)
+        while remaining > 0:
+            chunk = source.read(min(65536, remaining))
+            if not chunk:
+                break
+            outputfile.write(chunk)
+            remaining -= len(chunk)
+
+    def end_headers(self):
+        if self.headers.get('Range') is None:
+            self.send_header('Accept-Ranges', 'bytes')
+        # HTML/CSS/JS: brauzer hemişe täzeden barlar (täzelikden soň köne faýl galmaz)
+        path = urlparse(self.path).path
+        if path.endswith('/'):
+            path += 'index.html'
+        ext = os.path.splitext(path)[1].lower()
+        if not path.startswith('/api/') and ext in ('.html', '.js', '.css', '.webmanifest') \
+                and self.headers.get('Upgrade') is None:
+            self.send_header('Cache-Control', 'no-cache')
+        super().end_headers()
+
+    # ---------- yönlendirme ----------
+    def do_GET(self):
+        parsed = urlparse(self.path)
+        if parsed.path == '/ws':
+            return self.ws_handshake(parsed)
+        if parsed.path.startswith('/api/'):
+            return self.api('GET', parsed)
+        return super().do_GET()
+
+    def do_POST(self):
+        parsed = urlparse(self.path)
+        if parsed.path.startswith('/api/'):
+            return self.api('POST', parsed)
+        self._send_json(404, {'error': 'not found'})
+
+    def do_PUT(self):
+        parsed = urlparse(self.path)
+        if parsed.path.startswith('/api/'):
+            return self.api('PUT', parsed)
+        self._send_json(404, {'error': 'not found'})
+
+    def do_PATCH(self):
+        parsed = urlparse(self.path)
+        if parsed.path.startswith('/api/'):
+            return self.api('PATCH', parsed)
+        self._send_json(404, {'error': 'not found'})
+
+    def do_DELETE(self):
+        parsed = urlparse(self.path)
+        if parsed.path.startswith('/api/'):
+            return self.api('DELETE', parsed)
+        self._send_json(404, {'error': 'not found'})
+
+    # ---------- REST API ----------
+    def api(self, method, parsed):
+        path = parsed.path
+        try:
+            if path == '/api/health' and method == 'GET':
+                with db() as conn:
+                    ccounts = {r['kind']: r['n'] for r in conn.execute(
+                        'SELECT kind, COUNT(*) AS n FROM content GROUP BY kind').fetchall()}
+                return self._send_json(200, {
+                    'ok': True, 'time': now_ms(), 'rooms': list(content_rooms().keys()),
+                    'ai': bool(AI_KEY), 'aiModel': AI_MODEL,
+                    'mail': bool(MAIL_ENABLED), 'mailDev': bool(MAIL_CFG['dev']),
+                    'content': ccounts,
+                })
+
+            if path == '/api/ai' and method == 'POST':
+                return self.api_ai()
+
+            if path == '/api/upload' and method == 'POST':
+                return self.api_upload()
+
+            if path == '/api/auth' and method == 'POST':
+                return self.api_auth()
+
+            if path == '/api/auth/verify' and method == 'POST':
+                return self.api_auth_verify()
+
+            if path == '/api/auth/code' and method == 'POST':
+                return self.api_auth_code()
+
+            if path == '/api/logout' and method == 'POST':
+                token = self._token()
+                who = user_for_token(token) if token else None
+                if token:
+                    with db() as conn:
+                        conn.execute('DELETE FROM sessions WHERE token = ?', (token,))
+                        conn.commit()
+                log_activity(who, 'auth.logout', 'user', (who or {}).get('email', ''),
+                             {}, self.client_address[0] if self.client_address else '')
+                return self._send_json(200, {'ok': True})
+
+            if path == '/api/me' and method == 'GET':
+                user = self._require_user()
+                if not user:
+                    return
+                return self._send_json(200, {'user': row_user(user), 'data': load_progress(user['id'])})
+
+            if path == '/api/data':
+                user = self._require_user()
+                if not user:
+                    return
+                if method == 'GET':
+                    return self._send_json(200, load_progress(user['id']))
+                if method == 'PUT':
+                    payload = self._read_json()
+                    if not isinstance(payload, dict):
+                        return self._send_json(400, {'error': 'obýekt gerek'})
+                    merged = default_progress()
+                    merged.update(payload)
+                    save_progress(user['id'], merged)
+                    log_activity(user, 'data.save', 'progress', user['id'],
+                                 {'xp': merged.get('xp', 0),
+                                  'courses': len(merged.get('courses') or {}),
+                                  'videos': len(merged.get('video') or {})},
+                                 self.client_address[0] if self.client_address else '')
+                    return self._send_json(200, {'ok': True})
+
+            if path == '/api/courses':
+                if method == 'GET':
+                    return self.api_courses()
+                if method == 'POST':
+                    return self.api_course_create()
+            match = re.match(r'^/api/courses/([A-Za-z0-9_-]+)$', path)
+            if match and method == 'DELETE':
+                return self.api_course_delete(match.group(1))
+
+            if path == '/api/events':
+                if method == 'GET':
+                    return self.api_events()
+                if method == 'POST':
+                    return self.api_event_create()
+            match = re.match(r'^/api/events/([A-Za-z0-9_-]+)$', path)
+            if match and method == 'DELETE':
+                return self.api_event_delete(match.group(1))
+
+            if path == '/api/rooms' and method == 'GET':
+                return self.api_rooms()
+            if path == '/api/rooms/join' and method == 'POST':
+                return self.api_room_member(True)
+            if path == '/api/rooms/leave' and method == 'POST':
+                return self.api_room_member(False)
+
+            if path == '/api/attendance':
+                if method == 'GET':
+                    return self.api_attendance()
+                if method == 'POST':
+                    return self.api_attendance_add()
+            match = re.match(r'^/api/attendance/(\d+)$', path)
+            if match and method == 'DELETE':
+                return self.api_attendance_delete(int(match.group(1)))
+
+            if path == '/api/attendance/active' and method == 'GET':
+                return self.api_att_active()
+            if path == '/api/attendance/checkin' and method == 'POST':
+                return self.api_att_checkin()
+            if path == '/api/attendance/sessions':
+                if method == 'GET':
+                    return self.api_att_sessions(parsed)
+                if method == 'POST':
+                    return self.api_att_session_create()
+            match = re.match(r'^/api/attendance/sessions/(\d+)$', path)
+            if match and method in ('PATCH', 'PUT'):
+                return self.api_att_session_update(int(match.group(1)))
+            match = re.match(r'^/api/attendance/sessions/(\d+)/mark$', path)
+            if match and method == 'POST':
+                return self.api_att_session_mark(int(match.group(1)))
+
+            if path == '/api/perms' and method == 'GET':
+                return self.api_perms()
+
+            if path == '/api/users/summary' and method == 'GET':
+                return self.api_users_summary()
+
+            if path == '/api/diag' and method == 'POST':
+                return self.api_diag()
+
+            if path == '/api/enroll/code' and method == 'POST':
+                return self.api_enroll_code()
+
+            if path == '/api/auth/access' and method == 'POST':
+                return self.api_auth_access()
+
+            if path == '/api/admin/users' and method == 'GET':
+                return self.api_admin_users(parsed)
+
+            if path == '/api/admin/role' and method == 'POST':
+                return self.api_admin_role()
+
+            if path == '/api/admin/user/perms' and method == 'POST':
+                return self.api_admin_user_perms()
+
+            if path == '/api/admin/logs' and method == 'GET':
+                return self.api_admin_logs(parsed)
+
+            if path == '/api/content' and method == 'GET':
+                return self.api_content()
+
+            if path == '/api/admin/content' and method == 'POST':
+                return self.api_admin_content_create()
+            match = re.match(r'^/api/admin/content/(\d+)$', path)
+            if match and method in ('PUT', 'DELETE'):
+                return self.api_admin_content_item(int(match.group(1)), method)
+            match = re.match(r'^/api/admin/content/(\d+)/share(?:/(\d+))?$', path)
+            if match and method in ('GET', 'POST', 'DELETE'):
+                return self.api_admin_content_share(
+                    int(match.group(1)), int(match.group(2)) if match.group(2) else None, method)
+
+            if path == '/api/admin/attendance' and method == 'GET':
+                return self.api_admin_attendance(parsed)
+
+            if path == '/api/admin/enrollments' and method == 'GET':
+                return self.api_admin_enrollments()
+            match = re.match(r'^/api/admin/enrollments/(\d+)$', path)
+            if match and method == 'DELETE':
+                return self.api_admin_enrollment_delete(int(match.group(1)))
+
+            if path == '/api/admin/codes':
+                if method == 'GET':
+                    return self.api_admin_codes()
+                if method == 'POST':
+                    return self.api_admin_code_create()
+            match = re.match(r'^/api/admin/codes/(\d+)$', path)
+            if match and method == 'DELETE':
+                return self.api_admin_code_revoke(int(match.group(1)))
+
+            if path == '/api/profile' and method == 'POST':
+                return self.api_profile()
+
+            return self._send_json(404, {'error': 'not found'})
+        except ValueError as exc:
+            return self._send_json(400, {'error': str(exc)})
+        except Exception as exc:  # noqa: BLE001
+            return self._send_json(500, {'error': str(exc)})
+
+    # ---------- Faýl ýükleme (surat, wideo, ses, resminama) ----------
+    def api_upload(self):
+        user = self._require_user()
+        if not user:
+            return
+        body = self._read_json()
+        if not isinstance(body, dict):
+            return self._send_json(400, {'error': 'obýekt gerek'})
+        raw = str(body.get('data', ''))
+        mime = str(body.get('type', '') or '').split(';')[0].strip().lower()
+        name = str(body.get('name', '') or 'faýl')[:120]
+        if raw.startswith('data:'):
+            header, _, rest = raw.partition(',')
+            raw = rest
+            if not mime:
+                mime = header[5:].split(';')[0].strip().lower()
+        ext = UPLOAD_EXT.get(mime, 'bin')
+        try:
+            blob = base64.b64decode(raw, validate=False)
+        except Exception:
+            return self._send_json(400, {'error': 'faýl okalmaz'})
+        if not blob:
+            return self._send_json(400, {'error': 'boş faýl'})
+        if len(blob) > UPLOAD_MAX:
+            return self._send_json(413, {'error': 'faýl örän uly (3 MB çäk)'})
+        os.makedirs(UPLOAD_DIR, exist_ok=True)
+        fname = secrets.token_hex(10) + '.' + ext
+        with open(os.path.join(UPLOAD_DIR, fname), 'wb') as fh:
+            fh.write(blob)
+        log_activity(user, 'file.upload', 'upload', fname, {'name': name, 'size': len(blob), 'type': mime},
+                     self.client_address[0] if self.client_address else '')
+        return self._send_json(200, {
+            'ok': True, 'url': 'uploads/' + fname, 'name': name,
+            'size': len(blob), 'type': mime,
+        })
+
+    # ---------- AI kömekçi ----------
+    def _ai_allowed(self, user_id):
+        """Uly mukdarda sorag iberilmez ýaly ýönekeý çäk."""
+        now = time.time()
+        with ai_lock:
+            hits = [t for t in ai_hits.get(user_id, []) if now - t < AI_RATE['window']]
+            if len(hits) >= AI_RATE['max']:
+                ai_hits[user_id] = hits
+                return False
+            hits.append(now)
+            ai_hits[user_id] = hits
+        return True
+
+    def api_ai(self):
+        user = self._require_user()
+        if not user:
+            return
+        if not AI_KEY:
+            return self._send_json(503, {'error': 'AI hyzmaty sazlanmady'})
+        if not self._ai_allowed(user['id']):
+            return self._send_json(429, {'error': 'Kän sorag iberdiňiz, bir minutdan soň synanyşyň'})
+        body = self._read_json()
+        if not isinstance(body, dict):
+            return self._send_json(400, {'error': 'obýekt gerek'})
+
+        raw = body.get('messages')
+        if not isinstance(raw, list):
+            return self._send_json(400, {'error': 'messages gerek'})
+        msgs = []
+        for item in raw[-10:]:
+            if not isinstance(item, dict):
+                continue
+            role = item.get('role')
+            text = str(item.get('content', '')).strip()[:2000]
+            if role in ('user', 'assistant') and text:
+                msgs.append({'role': role, 'content': text})
+        if not msgs:
+            return self._send_json(400, {'error': 'boş habar'})
+
+        context = str(body.get('context', '')).strip()[:6000]
+        mode = str(body.get('mode') or '').strip()
+        draft_kind = str(body.get('kind') or '').strip()
+        if mode == 'content_draft':
+            # Mazmun taslamasy — diňe personel üçin we diňe izinli görnüşler
+            if user['role'] not in STAFF_ROLES:
+                return self._send_json(403, {'error': 'Mazmun taslamasy diňe mugallym/ýönetim üçin'})
+            if draft_kind and draft_kind in CONTENT_KINDS and not has_perm(user, 'content.%s' % draft_kind):
+                return self._send_json(403, {'error': 'Bu görnüş üçin izin ýok: ' + draft_kind})
+            system = AI_DRAFT_SYSTEM + ('\n\nGoşmaça maglumat:\n' + context if context else '')
+            temperature, max_tokens = 0.6, 1600
+        else:
+            system = AI_SYSTEM + ('\n\nPortal maglumatlary:\n' + context if context else '')
+            temperature, max_tokens = 0.3, 700
+        payload = {
+            'model': AI_MODEL,
+            'messages': [{'role': 'system', 'content': system}] + msgs,
+            'temperature': temperature,
+            'max_tokens': max_tokens,
+            'stream': False,
+        }
+        log_activity(user, 'ai.ask', 'ai', mode or 'chat', {'len': len(msgs[-1]['content']), 'kind': draft_kind},
+                     self.client_address[0] if self.client_address else '')
+        req = urllib.request.Request(
+            AI_URL,
+            data=json.dumps(payload).encode('utf-8'),
+            headers={
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'Authorization': 'Bearer ' + AI_KEY,
+            },
+            method='POST',
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=AI_TIMEOUT) as resp:
+                data = json.loads(resp.read().decode('utf-8'))
+        except Exception as exc:  # noqa: BLE001
+            return self._send_json(502, {'error': 'AI hyzmatyna baglanyp bolmady: ' + str(exc)[:200]})
+
+        choices = data.get('choices') or []
+        reply = ''
+        if choices and isinstance(choices[0], dict):
+            msg = choices[0].get('message') or {}
+            reply = str(msg.get('content') or '').strip()
+        if not reply:
+            return self._send_json(502, {'error': 'AI boş jogap gaýtardy'})
+        return self._send_json(200, {'ok': True, 'reply': reply, 'model': data.get('model') or AI_MODEL})
+
+    def _user_name(self, email):
+        name = email.split('@')[0]
+        return name[:1].upper() + name[1:]
+
+    def api_auth(self):
+        """1-nji ädim: ID/e-poçta + parol (+ access code) → e-poçta kody iber.
+
+        - `identifier`: e-poçta ýa-da ulanyjy ID-si (2026xxxxxx / xxxxxx)
+        - `role`: student | teacher | admin
+        - okuwçy kodsuz hasap açyp bilýär; mugallym/ýönetim üçin access code hökman
+        - owner diňe serwerdäki BILIM_OWNER_EMAIL hasaby (kod gerek däl)
+        """
+        body = self._read_json()
+        ident = str(body.get('identifier', body.get('email', ''))).strip()
+        password = str(body.get('password', ''))
+        role = body.get('role') if body.get('role') in ('student', 'teacher', 'admin') else 'student'
+        access_raw = str(body.get('accessCode', '') or '').strip()
+        if len(password) < 4:
+            return self._send_json(400, {'error': 'maglumatlar nädogry'})
+
+        with db() as conn:
+            row = None
+            if re.match(r'^\d{6,10}$', ident):
+                row = conn.execute('SELECT * FROM users WHERE code = ?', (ident,)).fetchone()
+                if not row:
+                    return self._send_json(404, {'error': 'Bu ID bilen hasap tapylmady'})
+                email = row['email']
+            else:
+                email = ident.lower()
+                if not re.match(r'^[^@\s]+@[^@\s]+\.[^@\s]{2,}$', email):
+                    return self._send_json(400, {'error': 'maglumatlar nädogry'})
+                row = conn.execute('SELECT * FROM users WHERE email = ?', (email,)).fetchone()
+
+            is_owner = email in OWNER_EMAILS
+            code_row = None
+            if access_raw:
+                code_row, cerr = find_access_code(conn, access_raw)
+                if cerr:
+                    return self._send_json(400, {'error': cerr})
+                if not is_owner and code_row['role'] != role:
+                    return self._send_json(400, {
+                        'error': 'Code başga rol üçin: ' + ROLE_NAMES.get(code_row['role'], code_row['role'])})
+            final_role = 'owner' if is_owner else (code_row['role'] if code_row else role)
+
+            if row is not None:
+                if not verify_password(password, row['salt'], row['hash']):
+                    return self._send_json(401, {'error': 'parol nädogry'})
+                if row['role'] == 'owner' and not is_owner:
+                    return self._send_json(403, {'error': 'Bu hasap «Baş ýönetim» — dogry roly saýlaň'})
+                if not is_owner and row['role'] != final_role and code_row is None:
+                    return self._send_json(403, {
+                        'error': 'Bu rol üçin access code gerek (hasabyňyzyň roly: %s)'
+                                 % ROLE_NAMES.get(row['role'], row['role'])})
+            else:
+                if final_role != 'student' and not is_owner and code_row is None:
+                    return self._send_json(403, {'error': 'Bu rol üçin access code gerek'})
+
+            pending = None
+            if row is None:
+                # Hasap heniz döredilmedik: parol we rol e-poçta kody tassyklandan soň dörediler
+                salt, digest = hash_password(password)
+                pending = {'role': final_role, 'salt': salt, 'hash': digest}
+
+        if not MAIL_ENABLED:
+            # SMTP sazlanmadyk — köne usul: kod soramazdan oturum açylýar
+            with db() as conn:
+                created = False
+                if pending is not None:
+                    cur = conn.execute(
+                        'INSERT INTO users(email, name, role, salt, hash, created, code) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                        (email, self._user_name(email), pending['role'], pending['salt'], pending['hash'], now_ms(),
+                         gen_user_code(conn, pending['role'])))
+                    conn.commit()
+                    row = conn.execute('SELECT * FROM users WHERE id = ?', (cur.lastrowid,)).fetchone()
+                    created = True
+                else:
+                    if row['role'] != final_role and is_owner:
+                        conn.execute('UPDATE users SET role = ? WHERE id = ?', (final_role, row['id']))
+                        conn.commit()
+                        row = conn.execute('SELECT * FROM users WHERE id = ?', (row['id'],)).fetchone()
+                    row = ensure_user_code(conn, row)
+                if code_row is not None:
+                    apply_course_code(conn, row, code_row)
+                    row = apply_code_perms(conn, row, code_row)
+                    apply_code_shares(conn, row, code_row)
+                    consume_access_code(conn, code_row['code'])
+            token = new_session(row['id'])
+            log_activity(row_user(row), 'auth.login', 'user', row['email'],
+                         {'created': created, 'code': 'direct'},
+                         self.client_address[0] if self.client_address else '')
+            return self._send_json(200, {
+                'token': token, 'created': created,
+                'user': row_user(row), 'data': load_progress(row['id']),
+            })
+
+        code, err = issue_login_code(
+            email,
+            role=final_role,
+            pw_salt=pending['salt'] if pending else None,
+            pw_hash=pending['hash'] if pending else None,
+            access_code=code_row['code'] if code_row is not None else None,
+        )
+        if err:
+            return self._send_json(429, {'error': err})
+        log_activity({'email': email, 'role': final_role}, 'auth.code', 'user', email,
+                     {'created': pending is not None, 'role': final_role},
+                     self.client_address[0] if self.client_address else '')
+
+        if MAIL_CFG['dev']:
+            return self._send_json(200, {'ok': True, 'needCode': True, 'email': email, 'dev': True,
+                                         'devCode': code, 'created': pending is not None})
+
+        try:
+            send_mail_code(email, code)
+        except Exception as exc:  # noqa: BLE001
+            sys.stderr.write('mail error: %s\n' % exc)
+            return self._send_json(502, {'error': 'Hat iberilmedi. Azdan soň synanyşyň.'})
+        return self._send_json(200, {'ok': True, 'needCode': True, 'email': email, 'created': pending is not None})
+
+    def api_auth_access(self):
+        """Access code-yň önizlemesi (rol, kalan ulanyş, galan minut)."""
+        body = self._read_json()
+        with db() as conn:
+            row, err = find_access_code(conn, body.get('code', ''))
+            if err:
+                return self._send_json(400, {'error': err})
+        info = row_access_code(row)
+        return self._send_json(200, {
+            'ok': True, 'code': info['code'], 'role': info['role'],
+            'usesLeft': info['usesLeft'], 'minutesLeft': info['minutesLeft'],
+            'perms': info['perms']})
+
+    def api_auth_verify(self):
+        """2-nji ädim: e-poçtadan gelen 6 sanly kod bilen oturum aç."""
+        body = self._read_json()
+        email = str(body.get('email', '')).strip().lower()
+        code = re.sub(r'\D+', '', str(body.get('code', '')))
+        if not email or len(code) < 4:
+            return self._send_json(400, {'error': 'e-poçta we kod gerek'})
+        now = now_ms()
+        with db() as conn:
+            row = conn.execute('SELECT * FROM email_codes WHERE email = ?', (email,)).fetchone()
+        if not row:
+            return self._send_json(400, {'error': 'Kod tapylmady. Täzeden giriş ediň.'})
+        if int(row['expires']) < now:
+            drop_login_code(email)
+            return self._send_json(400, {'error': 'Koduň wagty gutardy. Kody täzeden iberiň.'})
+        if int(row['attempts']) >= CODE_MAX_ATTEMPTS:
+            drop_login_code(email)
+            return self._send_json(429, {'error': 'Köp nädogry synanyşyk. Täzeden giriş ediň.'})
+        if not hmac.compare_digest(_code_digest(code, row['salt']), row['code_hash']):
+            with db() as conn:
+                conn.execute('UPDATE email_codes SET attempts = attempts + 1 WHERE email = ?', (email,))
+                conn.commit()
+            left = CODE_MAX_ATTEMPTS - (int(row['attempts']) + 1)
+            return self._send_json(401, {'error': 'Kod nädogry. Galan synanyşyk: %d' % left})
+
+        created = False
+        with db() as conn:
+            user = conn.execute('SELECT * FROM users WHERE email = ?', (email,)).fetchone()
+            final_role = 'owner' if email in OWNER_EMAILS else (row['role'] or 'student')
+            if not user:
+                if not row['pw_hash']:
+                    return self._send_json(400, {'error': 'Hasap tapylmady'})
+                cur = conn.execute(
+                    'INSERT INTO users(email, name, role, salt, hash, created, code) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                    (email, self._user_name(email), final_role, row['pw_salt'], row['pw_hash'], now_ms(),
+                     gen_user_code(conn, final_role)))
+                conn.commit()
+                user = conn.execute('SELECT * FROM users WHERE id = ?', (cur.lastrowid,)).fetchone()
+                created = True
+            else:
+                sets, vals = [], []
+                if user['role'] != 'owner' and user['role'] != final_role:
+                    sets.append('role = ?')
+                    vals.append(final_role)
+                if not (user['code'] if 'code' in user.keys() else ''):
+                    sets.append('code = ?')
+                    vals.append(gen_user_code(conn, final_role if final_role != 'owner' else user['role']))
+                if sets:
+                    vals.append(user['id'])
+                    conn.execute('UPDATE users SET ' + ', '.join(sets) + ' WHERE id = ?', vals)
+                    conn.commit()
+                    user = conn.execute('SELECT * FROM users WHERE id = ?', (user['id'],)).fetchone()
+            if row['access_code']:
+                crow = conn.execute('SELECT * FROM access_codes WHERE code = ?', (row['access_code'],)).fetchone()
+                if crow is not None:
+                    apply_course_code(conn, user, crow)
+                    user = apply_code_perms(conn, user, crow)
+                    apply_code_shares(conn, user, crow)
+                consume_access_code(conn, row['access_code'])
+            conn.execute('DELETE FROM email_codes WHERE email = ?', (email,))
+            conn.commit()
+        token = new_session(user['id'])
+        log_activity(row_user(user), 'auth.login', 'user', user['email'],
+                     {'created': created, 'role': user['role']},
+                     self.client_address[0] if self.client_address else '')
+        return self._send_json(200, {
+            'token': token, 'created': created,
+            'user': row_user(user), 'data': load_progress(user['id']),
+        })
+
+    def api_auth_code(self):
+        """Tassyklaýyş kodyny täzeden ibermek."""
+        body = self._read_json()
+        email = str(body.get('email', '')).strip().lower()
+        with db() as conn:
+            row = conn.execute('SELECT email FROM email_codes WHERE email = ?', (email,)).fetchone()
+        if not row:
+            return self._send_json(400, {'error': 'Işjeň giriş tapylmady. Täzeden giriş ediň.'})
+        code, err = issue_login_code(email, resend=True)
+        if err:
+            return self._send_json(429, {'error': err})
+        if MAIL_CFG['dev']:
+            return self._send_json(200, {'ok': True, 'dev': True, 'devCode': code})
+        try:
+            send_mail_code(email, code)
+        except Exception as exc:  # noqa: BLE001
+            sys.stderr.write('mail error: %s\n' % exc)
+            return self._send_json(502, {'error': 'Hat iberilmedi. Azdan soň synanyşyň.'})
+        return self._send_json(200, {'ok': True, 'sent': True})
+
+    def api_courses(self):
+        with db() as conn:
+            return self._send_json(200, {'courses': content_list(conn, 'course')})
+
+    def api_course_create(self):
+        user = self._content_staff('course')
+        if not user:
+            return
+        if user['role'] not in STAFF_ROLES:
+            return self._send_json(403, {'error': 'diňe mugallymlar we ýönetim kurs döredip biler'})
+        body = self._read_json()
+        title = str(body.get('title', '')).strip()
+        code = (str(body.get('code', 'NEW')).strip().upper() or 'NEW')[:4]
+        level = str(body.get('level', 'Başlangyç')).strip()
+        try:
+            modules = int(body.get('modules', 5))
+        except (TypeError, ValueError):
+            modules = 0
+        if len(title) < 3 or not (1 <= modules <= 12):
+            return self._send_json(400, {'error': 'ady we modul sanyny barlaň'})
+        cid = 'c-' + secrets.token_hex(4)
+        data = {'id': cid, 'code': code, 'cat': 'own', 'catName': 'Mugallym döreden', 'catCode': code,
+                'title': title, 'sub': '(Mugallym kursy)', 'band': '', 'level': level, 'modules': modules,
+                'fig': 'book', 'lead': str(body.get('lead', '') or ''), 'text': str(body.get('text', '') or ''),
+                'what': [], 'teachers': [user['name']], 'byName': user['name'], 'authorId': user['id']}
+        with db() as conn:
+            row, err = save_content(conn, 'course', data,
+                                    owner={'id': user['id'], 'name': user['name'], 'role': user['role']})
+        if err:
+            return self._send_json(400, {'error': err})
+        log_activity(user, 'content.create', 'course', row['id'], {'title': title},
+                     self.client_address[0] if self.client_address else '')
+        return self._send_json(201, {'course': row_content(row)})
+
+    def api_course_delete(self, cid):
+        user = self._require_user()
+        if not user:
+            return
+        if user['role'] not in STAFF_ROLES:
+            return self._send_json(403, {'error': 'rugsat ýok'})
+        with db() as conn:
+            row = conn.execute(
+                "SELECT * FROM content WHERE kind = 'course' AND (key = ? OR CAST(id AS TEXT) = ?)",
+                (cid, cid)).fetchone()
+            if not row:
+                return self._send_json(404, {'error': 'kurs tapylmady'})
+            if not content_can_edit(conn, user, row):
+                return self._send_json(403, {'error': 'Diňe eýesi ýa-da paýlaşylan mugallym pozup biler'})
+            conn.execute('DELETE FROM content WHERE id = ?', (row['id'],))
+            conn.execute('DELETE FROM content_shares WHERE content_id = ?', (row['id'],))
+            conn.commit()
+        log_activity(user, 'content.delete', 'course', row['id'], {'title': row['title']},
+                     self.client_address[0] if self.client_address else '')
+        return self._send_json(200, {'ok': True})
+
+    def api_events(self):
+        with db() as conn:
+            return self._send_json(200, {'events': content_list(conn, 'event')})
+
+    def api_event_create(self):
+        user = self._content_staff('event')
+        if not user:
+            return
+        if user['role'] not in STAFF_ROLES:
+            return self._send_json(403, {'error': 'diňe mugallymlar we ýönetim çäre döredip biler'})
+        body = self._read_json()
+        title = str(body.get('title', '')).strip()
+        date = str(body.get('date', '')).strip()
+        svg = str(body.get('svg', '') or '')
+        if len(title) < 3 or len(date) < 3:
+            return self._send_json(400, {'error': 'ady we senäni barlaň'})
+        eid = 'e-' + secrets.token_hex(4)
+        data = {'id': eid, 'title': title, 'date': date, 'time': '', 'place': '', 'lead': '',
+                'summary': [], 'what': [], 'svg': svg, 'byName': user['name'], 'authorId': user['id']}
+        with db() as conn:
+            row, err = save_content(conn, 'event', data,
+                                    owner={'id': user['id'], 'name': user['name'], 'role': user['role']})
+        if err:
+            return self._send_json(400, {'error': err})
+        log_activity(user, 'content.create', 'event', row['id'], {'title': title},
+                     self.client_address[0] if self.client_address else '')
+        return self._send_json(201, {'event': row_content(row)})
+
+    def api_event_delete(self, eid):
+        user = self._require_user()
+        if not user:
+            return
+        if user['role'] not in STAFF_ROLES:
+            return self._send_json(403, {'error': 'rugsat ýok'})
+        with db() as conn:
+            row = conn.execute(
+                "SELECT * FROM content WHERE kind = 'event' AND (key = ? OR CAST(id AS TEXT) = ?)",
+                (eid, eid)).fetchone()
+            if not row:
+                return self._send_json(404, {'error': 'çäre tapylmady'})
+            if not content_can_edit(conn, user, row):
+                return self._send_json(403, {'error': 'Diňe eýesi ýa-da paýlaşylan mugallym pozup biler'})
+            conn.execute('DELETE FROM content WHERE id = ?', (row['id'],))
+            conn.execute('DELETE FROM content_shares WHERE content_id = ?', (row['id'],))
+            conn.commit()
+        log_activity(user, 'content.delete', 'event', row['id'], {'title': row['title']},
+                     self.client_address[0] if self.client_address else '')
+        return self._send_json(200, {'ok': True})
+
+    def api_rooms(self):
+        user = self._user()
+        with db() as conn:
+            counts = {r['room']: r['n'] for r in conn.execute(
+                'SELECT room, COUNT(*) AS n FROM room_members GROUP BY room').fetchall()}
+            mine = set()
+            if user:
+                mine = {r['room'] for r in conn.execute(
+                    'SELECT room FROM room_members WHERE user_id = ?', (user['id'],)).fetchall()}
+        with WS_LOCK:
+            online = {room: len(clients) for room, clients in ROOM_CLIENTS.items()}
+        rooms = [{'name': name, 'members': base + counts.get(name, 0),
+                  'joined': name in mine, 'online': online.get(name, 0)}
+                 for name, base in content_rooms().items()]
+        return self._send_json(200, {'rooms': rooms})
+
+    def api_room_member(self, join):
+        user = self._require_user()
+        if not user:
+            return
+        body = self._read_json()
+        room = str(body.get('room', '')).strip()
+        if room not in content_rooms():
+            return self._send_json(400, {'error': 'näbelli otag'})
+        with db() as conn:
+            if join:
+                conn.execute('INSERT OR IGNORE INTO room_members(user_id, room, created) VALUES (?, ?, ?)',
+                             (user['id'], room, now_ms()))
+            else:
+                conn.execute('DELETE FROM room_members WHERE user_id = ? AND room = ?', (user['id'], room))
+            conn.commit()
+        log_activity(user, 'room.join' if join else 'room.leave', 'room', room, {},
+                     self.client_address[0] if self.client_address else '')
+        return self._send_json(200, {'ok': True, 'joined': join})
+
+    # ---------- Ýoklama (gatnaşyk) ----------
+    def api_attendance(self):
+        user = self._require_user()
+        if not user:
+            return
+        records = ensure_attendance(user['id'], user['email'], user['role'])
+        payload = {'records': records}
+        if user['role'] in STAFF_ROLES:
+            with db() as conn:
+                studs = conn.execute(
+                    "SELECT email, name FROM users WHERE role = 'student' ORDER BY id DESC LIMIT 200").fetchall()
+                sql = "SELECT * FROM att_sessions WHERE status = 'open' AND ends >= ?"
+                args = [now_ms()]
+                if user['role'] not in ('owner', 'admin'):
+                    sql += ' AND teacher_id = ?'
+                    args.append(user['id'])
+                sessions = conn.execute(sql + ' ORDER BY id DESC LIMIT 20', args).fetchall()
+            payload['students'] = [{'email': r['email'], 'name': r['name']} for r in studs]
+            payload['sessions'] = [row_att_session(s) for s in sessions]
+        return self._send_json(200, payload)
+
+    def api_attendance_add(self):
+        user = self._require_user()
+        if not user:
+            return
+        if user['role'] not in STAFF_ROLES or not has_perm(user, 'attendance.manage'):
+            return self._send_json(403, {'error': 'diňe mugallym ýa-da ýönetim ýoklama belläp biler'})
+        body = self._read_json()
+        if not isinstance(body, dict):
+            return self._send_json(400, {'error': 'obýekt gerek'})
+        email = str(body.get('email', '')).strip().lower()
+        course = str(body.get('course', '')).strip()[:120]
+        date = str(body.get('date', '')).strip()[:20] or time.strftime('%Y-%m-%d')
+        status = body.get('status') if body.get('status') in ATT_STATUSES else 'present'
+        note = str(body.get('note', '')).strip()[:200]
+        if not re.match(r'^[^@\s]+@[^@\s]+\.[^@\s]{2,}$', email) or len(course) < 3:
+            return self._send_json(400, {'error': 'e-poçta ýa-da kurs nädogry'})
+        with db() as conn:
+            target = conn.execute('SELECT * FROM users WHERE email = ?', (email,)).fetchone()
+            if not target:
+                return self._send_json(404, {'error': 'bu e-poçta bilen hasap tapylmady'})
+            row = conn.execute('SELECT id FROM attendance WHERE user_id = ? AND course = ? AND date = ?',
+                               (target['id'], course, date)).fetchone()
+            if row:
+                conn.execute('UPDATE attendance SET status = ?, note = ?, marked_by = ? WHERE id = ?',
+                             (status, note, user['id'], row['id']))
+                aid = row['id']
+            else:
+                cur = conn.execute(
+                    'INSERT INTO attendance(user_id, course, date, status, note, marked_by, created) '
+                    'VALUES (?, ?, ?, ?, ?, ?, ?)',
+                    (target['id'], course, date, status, note, user['id'], now_ms()))
+                aid = cur.lastrowid
+            conn.commit()
+        log_activity(user, 'attendance.mark', 'attendance', aid,
+                     {'student': target['email'], 'course': course, 'date': date, 'status': status},
+                     self.client_address[0] if self.client_address else '')
+        return self._send_json(201, {'ok': True, 'id': aid, 'student': target['email'], 'status': status})
+
+    def api_attendance_delete(self, aid):
+        user = self._require_user()
+        if not user:
+            return
+        if user['role'] not in STAFF_ROLES or not has_perm(user, 'attendance.manage'):
+            return self._send_json(403, {'error': 'rugsat ýok'})
+        with db() as conn:
+            row = conn.execute('SELECT * FROM attendance WHERE id = ?', (aid,)).fetchone()
+            if not row:
+                return self._send_json(404, {'error': 'ýazgy tapylmady'})
+            if user['role'] not in ('owner', 'admin') and row['marked_by'] != user['id']:
+                return self._send_json(403, {'error': 'Diňe öz bellen ýazgyňyzy pozup bilersiňiz'})
+            conn.execute('DELETE FROM attendance WHERE id = ?', (aid,))
+            conn.commit()
+        log_activity(user, 'attendance.unmark', 'attendance', aid, {'course': row['course']},
+                     self.client_address[0] if self.client_address else '')
+        return self._send_json(200, {'ok': True})
+
+    # ---------- Canly ýoklama sessiýasy (QR / kod / konum) ----------
+    def _ip(self):
+        return self.client_address[0] if self.client_address else ''
+
+    def _course_teachable(self, conn, user, crow):
+        """Mugallym şu kursda sapak geçirip bilermi (eýesi, paýlaşylan ýa-da mugallymlar sanawynda)."""
+        if not user or crow is None:
+            return False
+        if user['role'] in ('owner', 'admin'):
+            return True
+        if not has_perm(user, 'attendance.session'):
+            return False
+        if crow['owner_id'] and int(crow['owner_id']) == int(user['id']):
+            return True
+        if content_shared_with(conn, crow['id'], user['id']):
+            return True
+        try:
+            data = json.loads(crow['data'])
+        except Exception:
+            data = {}
+        teachers = [str(t).strip().lower() for t in (data.get('teachers') or [])]
+        return str(user.get('name') or '').strip().lower() in teachers
+
+    def _mark_payload(self, m):
+        if not m:
+            return None
+        return {'status': m['status'], 'method': m['method'], 'at': m['created'],
+                'distanceM': m['distance_m'], 'note': m['note'] or '', 'by': m['marked_by']}
+
+    def _att_roster(self, conn, srow):
+        """Sessiýanyň okuwçy sanawy: ýazylanlar + bellenenler."""
+        cid = str(srow['course_id'] or '')
+        enrolled_ids = set()
+        if cid:
+            enrolled_ids = {r['user_id'] for r in conn.execute(
+                'SELECT user_id FROM enrollments WHERE course_id = ?', (cid,)).fetchall()}
+        marks = {m['user_id']: m for m in conn.execute(
+            'SELECT * FROM att_marks WHERE session_id = ?', (srow['id'],)).fetchall()}
+        if enrolled_ids:
+            ids = sorted(enrolled_ids | set(marks.keys()))
+            rows = conn.execute(
+                "SELECT * FROM users WHERE id IN (%s)" % ','.join('?' for _ in ids), ids).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT * FROM users WHERE role = 'student' ORDER BY id DESC LIMIT 200").fetchall()
+        out = []
+        for r in rows:
+            m = marks.get(r['id'])
+            out.append({'userId': r['id'], 'email': r['email'], 'name': r['name'],
+                        'code': r['code'] or '', 'enrolled': r['id'] in enrolled_ids,
+                        'mark': self._mark_payload(m) if m else None})
+        return out
+
+    def _upsert_attendance_row(self, conn, uid, srow, status, note, marked_by, ts):
+        """Sessiýa netijesini umumy `attendance` tablisasyna hem ýazýar."""
+        date = srow['date'] or time.strftime('%Y-%m-%d')
+        course = (srow['course_title'] or 'Sapak')[:120]
+        row = conn.execute('SELECT id FROM attendance WHERE user_id = ? AND course = ? AND date = ?',
+                           (uid, course, date)).fetchone()
+        if row:
+            conn.execute('UPDATE attendance SET status = ?, note = ?, marked_by = ? WHERE id = ?',
+                         (status, note, marked_by, row['id']))
+            return row['id']
+        cur = conn.execute(
+            'INSERT INTO attendance(user_id, course, date, status, note, marked_by, created) '
+            'VALUES (?, ?, ?, ?, ?, ?, ?)', (uid, course, date, status, note, marked_by, ts))
+        return cur.lastrowid
+
+    def api_att_session_create(self):
+        user = self._require_perm('attendance.session')
+        if not user:
+            return
+        body = self._read_json()
+        if not isinstance(body, dict):
+            return self._send_json(400, {'error': 'obýekt gerek'})
+        course_key = str(body.get('courseId') or '').strip()
+        course_title = str(body.get('course') or body.get('courseTitle') or '').strip()[:120]
+        cls_name = str(body.get('cls') or '').strip()[:60]
+        cls_id = str(body.get('clsId') or '').strip()[:40]
+        with db() as conn:
+            crow = None
+            if course_key:
+                crow = conn.execute(
+                    "SELECT * FROM content WHERE kind = 'course' AND (key = ? OR CAST(id AS TEXT) = ?)",
+                    (course_key, course_key)).fetchone()
+            if crow is not None:
+                citem = row_content(crow)
+                course_key = str(citem.get('id') or crow['key'] or crow['id'])
+                course_title = str(citem.get('title') or course_title)[:120]
+                if not self._course_teachable(conn, user, crow):
+                    return self._send_json(403, {'error': 'Bu kurs siziň sapagyňyz däl'})
+            if len(course_title) < 3:
+                return self._send_json(400, {'error': 'kurs saýlaň ýa-da adyny ýazyň'})
+            geo_on = 1 if body.get('geoOn', True) else 0
+            try:
+                radius = int(body.get('radiusM') or ATT_GEO_DEFAULT_M)
+            except (TypeError, ValueError):
+                radius = ATT_GEO_DEFAULT_M
+            radius = max(ATT_GEO_MIN_M, min(ATT_GEO_MAX_M, radius))
+            lat = lng = None
+            if geo_on:
+                try:
+                    lat, lng = float(body.get('lat')), float(body.get('lng'))
+                except (TypeError, ValueError):
+                    return self._send_json(400, {'error': 'Konum gerek (lat/lng) — ýa-da konum moduny öçüriň'})
+            try:
+                minutes = int(body.get('minutes') or 45)
+            except (TypeError, ValueError):
+                minutes = 45
+            minutes = max(5, min(ATT_SESSION_MAX_MIN, minutes))
+            now = now_ms()
+            starts = now
+            if body.get('startsAt'):
+                try:
+                    starts = int(body['startsAt'])
+                except (TypeError, ValueError):
+                    starts = now
+                starts = max(now - 60000, min(now + 12 * 3600000, starts))
+            ends = starts + minutes * 60000
+            code = new_att_code(conn)
+            cur = conn.execute(
+                'INSERT INTO att_sessions(code, course_id, course_title, cls, cls_id, teacher_id, teacher_name, '
+                'date, starts, ends, geo_on, lat, lng, radius_m, status, created) '
+                'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                (code, course_key, course_title, cls_name, cls_id, user['id'], user['name'],
+                 time.strftime('%Y-%m-%d'), starts, ends, geo_on, lat, lng, radius, 'open', now))
+            conn.commit()
+            srow = conn.execute('SELECT * FROM att_sessions WHERE id = ?', (cur.lastrowid,)).fetchone()
+            roster = self._att_roster(conn, srow)
+        log_activity(user, 'attendance.session_open', 'att_session', srow['id'],
+                     {'course': course_title, 'minutes': minutes, 'geoOn': bool(geo_on)}, self._ip())
+        return self._send_json(201, {'ok': True, 'session': row_att_session(srow), 'roster': roster})
+
+    def api_att_sessions(self, parsed):
+        user = self._require_perm('attendance.session')
+        if not user:
+            return
+        with db() as conn:
+            sql = 'SELECT * FROM att_sessions'
+            args = []
+            if user['role'] not in ('owner', 'admin'):
+                sql += ' WHERE teacher_id = ?'
+                args.append(user['id'])
+            sql += ' ORDER BY id DESC LIMIT 30'
+            rows = conn.execute(sql, args).fetchall()
+            out = []
+            for r in rows:
+                item = row_att_session(r)
+                item['roster'] = self._att_roster(conn, r)
+                out.append(item)
+        return self._send_json(200, {'ok': True, 'sessions': out})
+
+    def api_att_session_update(self, sid):
+        """Sessiýany dolandyrmak: ýapmak / konum moduny öçürmek-ýakmak / uzaltmak."""
+        user = self._require_perm('attendance.session')
+        if not user:
+            return
+        body = self._read_json()
+        if not isinstance(body, dict):
+            return self._send_json(400, {'error': 'obýekt gerek'})
+        with db() as conn:
+            row = conn.execute('SELECT * FROM att_sessions WHERE id = ?', (sid,)).fetchone()
+            if not row:
+                return self._send_json(404, {'error': 'Sessiýa tapylmady'})
+            if user['role'] not in ('owner', 'admin') and row['teacher_id'] != user['id']:
+                return self._send_json(403, {'error': 'Bu sessiýa size degişli däl'})
+            sets, vals = [], []
+            if 'status' in body:
+                st = str(body.get('status') or '')
+                if st not in ('open', 'closed'):
+                    return self._send_json(400, {'error': 'nädogry ýagdaý'})
+                sets.append('status = ?')
+                vals.append(st)
+                if st == 'closed':
+                    sets.append('closed_at = ?')
+                    vals.append(now_ms())
+                else:
+                    sets.append('closed_at = NULL')
+            if 'geoOn' in body:
+                on = 1 if body.get('geoOn') else 0
+                sets.append('geo_on = ?')
+                vals.append(on)
+                if on:
+                    try:
+                        lat, lng = float(body.get('lat')), float(body.get('lng'))
+                    except (TypeError, ValueError):
+                        lat, lng = row['lat'], row['lng']
+                    if lat is None or lng is None:
+                        return self._send_json(400, {'error': 'Konum gerek (lat/lng)'})
+                    sets.append('lat = ?')
+                    vals.append(lat)
+                    sets.append('lng = ?')
+                    vals.append(lng)
+            if 'radiusM' in body:
+                try:
+                    radius = int(body['radiusM'])
+                except (TypeError, ValueError):
+                    radius = row['radius_m']
+                radius = max(ATT_GEO_MIN_M, min(ATT_GEO_MAX_M, radius))
+                sets.append('radius_m = ?')
+                vals.append(radius)
+            if body.get('minutes'):
+                try:
+                    mins = int(body['minutes'])
+                except (TypeError, ValueError):
+                    mins = 0
+                if mins > 0:
+                    sets.append('ends = ?')
+                    vals.append(int(row['ends']) + min(ATT_SESSION_MAX_MIN, mins) * 60000)
+            if not sets:
+                return self._send_json(400, {'error': 'üýtgeşiklik ýok'})
+            vals.append(sid)
+            conn.execute('UPDATE att_sessions SET ' + ', '.join(sets) + ' WHERE id = ?', vals)
+            conn.commit()
+            row = conn.execute('SELECT * FROM att_sessions WHERE id = ?', (sid,)).fetchone()
+            roster = self._att_roster(conn, row)
+        log_activity(user, 'attendance.session_update', 'att_session', sid,
+                     {'status': row['status'], 'geoOn': bool(row['geo_on']), 'radiusM': row['radius_m']},
+                     self._ip())
+        return self._send_json(200, {'ok': True, 'session': row_att_session(row), 'roster': roster})
+
+    def api_att_session_mark(self, sid):
+        """Mugallym sessiýada okuwçynyň ýagdaýyny elle belleýär."""
+        user = self._require_perm('attendance.manage')
+        if not user:
+            return
+        body = self._read_json()
+        if not isinstance(body, dict):
+            return self._send_json(400, {'error': 'obýekt gerek'})
+        status = body.get('status') if body.get('status') in ATT_STATUSES else ''
+        if not status:
+            return self._send_json(400, {'error': 'nädogry ýagdaý'})
+        note = str(body.get('note') or '').strip()[:200]
+        with db() as conn:
+            srow = conn.execute('SELECT * FROM att_sessions WHERE id = ?', (sid,)).fetchone()
+            if not srow:
+                return self._send_json(404, {'error': 'Sessiýa tapylmady'})
+            if user['role'] not in ('owner', 'admin') and srow['teacher_id'] != user['id']:
+                return self._send_json(403, {'error': 'Bu sessiýa size degişli däl'})
+            target = None
+            if body.get('userId') is not None:
+                try:
+                    target = conn.execute('SELECT * FROM users WHERE id = ?', (int(body['userId']),)).fetchone()
+                except (TypeError, ValueError):
+                    target = None
+            elif body.get('email'):
+                target = conn.execute('SELECT * FROM users WHERE email = ?',
+                                      (str(body['email']).strip().lower(),)).fetchone()
+            if not target:
+                return self._send_json(404, {'error': 'Okuwçy tapylmady'})
+            now = now_ms()
+            conn.execute(
+                'INSERT INTO att_marks(session_id, user_id, status, method, note, marked_by, created) '
+                'VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(session_id, user_id) DO UPDATE SET '
+                'status = excluded.status, method = excluded.method, note = excluded.note, '
+                'marked_by = excluded.marked_by, created = excluded.created',
+                (sid, target['id'], status, 'manual', note, user['id'], now))
+            self._upsert_attendance_row(conn, target['id'], srow, status, note, user['id'], now)
+            conn.commit()
+            m = conn.execute('SELECT * FROM att_marks WHERE session_id = ? AND user_id = ?',
+                             (sid, target['id'])).fetchone()
+        log_activity(user, 'attendance.session_mark', 'att_session', sid,
+                     {'student': target['email'], 'status': status}, self._ip())
+        return self._send_json(200, {'ok': True, 'student': target['email'], 'status': status,
+                                     'mark': self._mark_payload(m)})
+
+    def api_att_active(self):
+        """Okuwçy üçin açyk ýoklama sessiýalary (kod görkezilmeýär — diňe synpda okalýar)."""
+        user = self._require_user()
+        if not user:
+            return
+        if user['role'] != 'student':
+            return self._send_json(200, {'ok': True, 'sessions': []})
+        now = now_ms()
+        with db() as conn:
+            enrolled = conn.execute('SELECT * FROM enrollments WHERE user_id = ?', (user['id'],)).fetchall()
+            course_ids = [str(e['course_id']) for e in enrolled]
+            if not course_ids:
+                return self._send_json(200, {'ok': True, 'sessions': []})
+            rows = conn.execute(
+                "SELECT * FROM att_sessions WHERE status = 'open' AND ends >= ? AND starts - ? <= ? "
+                "AND course_id IN (%s) ORDER BY id DESC" % ','.join('?' for _ in course_ids),
+                [now, ATT_EARLY_MS, now] + course_ids).fetchall()
+            marks = {m['session_id']: m for m in conn.execute(
+                'SELECT * FROM att_marks WHERE user_id = ?', (user['id'],)).fetchall()}
+            out = []
+            for r in rows:
+                item = row_att_session(r, now)
+                item.pop('code', None)
+                item.pop('lat', None)
+                item.pop('lng', None)
+                m = marks.get(r['id'])
+                item['myMark'] = self._mark_payload(m) if m else None
+                item['canCheckin'] = int(r['starts']) - ATT_EARLY_MS <= now
+                out.append(item)
+        return self._send_json(200, {'ok': True, 'sessions': out})
+
+    def api_att_checkin(self):
+        """Okuwçy kod/QR + (gerek bolsa) konum bilen ýoklamasyny belleýär."""
+        user = self._require_user()
+        if not user:
+            return
+        body = self._read_json()
+        if not isinstance(body, dict):
+            return self._send_json(400, {'error': 'obýekt gerek'})
+        code = normalize_att_code(body.get('code'))
+        if len(code) < 4:
+            return self._send_json(400, {'error': 'Kod nädogry'})
+        now = now_ms()
+        with db() as conn:
+            srow = conn.execute('SELECT * FROM att_sessions WHERE code = ?', (code,)).fetchone()
+            if not srow:
+                return self._send_json(404, {'error': 'Kod tapylmady'})
+            if srow['status'] != 'open':
+                return self._send_json(400, {'error': 'Ýoklama ýapyldy'})
+            if int(srow['ends']) < now:
+                return self._send_json(400, {'error': 'Ýoklamanyň wagty gutardy'})
+            if int(srow['starts']) - ATT_EARLY_MS > now:
+                return self._send_json(400, {'error': 'Ýoklama entek başlamady'})
+            course_id = str(srow['course_id'] or '')
+            if course_id:
+                enr = conn.execute('SELECT 1 FROM enrollments WHERE user_id = ? AND course_id = ?',
+                                   (user['id'], course_id)).fetchone()
+                if not enr:
+                    return self._send_json(403, {'error': 'Siz bu kursa ýazylmadyňyz'})
+            prev = conn.execute('SELECT * FROM att_marks WHERE session_id = ? AND user_id = ?',
+                                (srow['id'], user['id'])).fetchone()
+            if prev:
+                return self._send_json(409, {'error': 'Eýýäm bellenildi', 'mark': self._mark_payload(prev)})
+            lat = lng = dist = None
+            if int(srow['geo_on']):
+                try:
+                    lat, lng = float(body.get('lat')), float(body.get('lng'))
+                except (TypeError, ValueError):
+                    return self._send_json(400, {'error': 'Konum gerek — geolokasiýa rugsat beriň'})
+                if srow['lat'] is None or srow['lng'] is None:
+                    return self._send_json(400, {'error': 'Sessiýada konum merkezi ýok'})
+                dist = haversine_m(lat, lng, srow['lat'], srow['lng'])
+                if dist < 0 or dist > int(srow['radius_m']):
+                    return self._send_json(403, {
+                        'error': 'Konum daşda: %s m (ruhsat: %s m)' % (dist, srow['radius_m']),
+                        'distance': dist, 'radius': int(srow['radius_m'])})
+            status = 'late' if now - int(srow['starts']) > ATT_LATE_AFTER_MS else 'present'
+            method = 'qr' if str(body.get('via') or '') == 'qr' else 'code'
+            conn.execute(
+                'INSERT INTO att_marks(session_id, user_id, status, method, lat, lng, distance_m, note, '
+                'marked_by, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                (srow['id'], user['id'], status, method, lat, lng, dist, '', None, now))
+            self._upsert_attendance_row(conn, user['id'], srow, status, '', None, now)
+            conn.commit()
+            m = conn.execute('SELECT * FROM att_marks WHERE session_id = ? AND user_id = ?',
+                             (srow['id'], user['id'])).fetchone()
+        log_activity(user, 'attendance.checkin', 'att_session', srow['id'],
+                     {'status': status, 'method': method, 'distance': dist, 'course': srow['course_title']},
+                     self._ip())
+        return self._send_json(201, {'ok': True, 'status': status, 'course': srow['course_title'],
+                                     'mark': self._mark_payload(m)})
+
+    # ---------- Merkezi hereket loglary we izin katalog ---
+    def api_admin_logs(self, parsed):
+        user = self._require_perm('logs.view')
+        if not user:
+            return
+        q = parse_qs(parsed.query)
+
+        def one(key, default=''):
+            return str((q.get(key) or [default])[0]).strip()
+
+        try:
+            limit = max(1, min(500, int(one('limit', '100') or 100)))
+        except ValueError:
+            limit = 100
+        try:
+            offset = max(0, int(one('offset', '0') or 0))
+        except ValueError:
+            offset = 0
+        try:
+            ts_from = int(one('from', '0') or 0)
+        except ValueError:
+            ts_from = 0
+        try:
+            ts_to = int(one('to', '0') or 0)
+        except ValueError:
+            ts_to = 0
+        with db() as conn:
+            logs, total = log_rows(conn, user, action_prefix=one('action'), who=one('user'),
+                                   entity=one('entity'), ts_from=ts_from, ts_to=ts_to,
+                                   limit=limit, offset=offset)
+        return self._send_json(200, {
+            'ok': True, 'logs': logs, 'total': total, 'limit': limit, 'offset': offset,
+            'me': {'role': user['role'], 'all': has_perm(user, 'logs.all')}})
+
+    def api_perms(self):
+        return self._send_json(200, {
+            'ok': True, 'catalog': list(PERM_CATALOG),
+            'rolePerms': {k: sorted(v) for k, v in ROLE_PERMS.items()}})
+
+    def api_profile(self):
+        user = self._require_user()
+        if not user:
+            return
+        body = self._read_json()
+        if not isinstance(body, dict):
+            return self._send_json(400, {'error': 'obýekt gerek'})
+        name = str(body.get('name', '')).strip()[:60]
+        if len(name) < 2:
+            return self._send_json(400, {'error': 'at azyndan 2 nyşan bolmaly'})
+        with db() as conn:
+            conn.execute('UPDATE users SET name = ? WHERE id = ?', (name, user['id']))
+            conn.commit()
+        user['name'] = name
+        log_activity(user, 'profile.update', 'user', user['email'], {'name': name},
+                     self.client_address[0] if self.client_address else '')
+        return self._send_json(200, {'ok': True, 'user': row_user(user)})
+
+    # ---------- Ýönetim: ulanyjylar we access code-lar ----------
+    def _require_perm(self, *perms):
+        """Izin barlagy (ýok bolsa jogap iberip None gaýtarýar)."""
+        user = self._require_user()
+        if not user:
+            return None
+        if not has_perm(user, *perms):
+            self._send_json(403, {'error': 'rugsat ýok (gerek: %s)' % ', '.join(perms)})
+            return None
+        return user
+
+    def _require_manager(self, *perms):
+        """Ýönetim uçlary üçin umumy barlag (deslapky: users.view)."""
+        return self._require_perm(*(perms or ('users.view',)))
+
+    def api_admin_users(self, parsed):
+        user = self._require_manager('users.view')
+        if not user:
+            return
+        q = str((parse_qs(parsed.query).get('q') or [''])[0]).strip().lower()
+        with db() as conn:
+            if q:
+                like = '%' + q + '%'
+                rows = conn.execute(
+                    'SELECT * FROM users WHERE lower(email) LIKE ? OR lower(name) LIKE ? OR code LIKE ? '
+                    'ORDER BY id DESC LIMIT 300', (like, like, like)).fetchall()
+            else:
+                rows = conn.execute('SELECT * FROM users ORDER BY id DESC LIMIT 300').fetchall()
+        users = []
+        for r in rows:
+            u = row_user(r)
+            u['perms'] = sorted(effective_perms(u['role'], r['perms'] if 'perms' in r.keys() else '{}'))
+            users.append(u)
+        return self._send_json(200, {
+            'ok': True, 'me': user['role'], 'users': users,
+            'catalog': list(PERM_CATALOG),
+            'rolePerms': {k: sorted(v) for k, v in ROLE_PERMS.items()}})
+
+    def api_admin_role(self):
+        user = self._require_manager('users.role')
+        if not user:
+            return
+        body = self._read_json()
+        role = body.get('role')
+        if role not in ('student', 'teacher', 'admin'):
+            return self._send_json(400, {'error': 'nädogry rol'})
+        if role == 'admin' and user['role'] != 'owner':
+            return self._send_json(403, {'error': 'Admin roly diňe Baş ýönetim tarapyndan berilýär'})
+        ident = str(body.get('identifier', '')).strip()
+        target_id = body.get('id')
+        with db() as conn:
+            target = None
+            if target_id:
+                target = conn.execute('SELECT * FROM users WHERE id = ?', (int(target_id),)).fetchone()
+            elif ident:
+                if re.match(r'^\d{6,10}$', ident):
+                    target = conn.execute('SELECT * FROM users WHERE code = ?', (ident,)).fetchone()
+                else:
+                    target = conn.execute('SELECT * FROM users WHERE email = ?', (ident.lower(),)).fetchone()
+            if not target:
+                return self._send_json(404, {'error': 'Ulanyjy tapylmady'})
+            if target['role'] == 'owner':
+                return self._send_json(403, {'error': 'Baş ýönetimiň roly üýtgedilmez'})
+            if target['id'] == user['id']:
+                return self._send_json(400, {'error': 'Öz roluňyzy üýtgedip bilmersiňiz'})
+            old_role = target['role']
+            conn.execute('UPDATE users SET role = ?, perms = ? WHERE id = ?',
+                         (role, '{}', target['id']))
+            conn.commit()
+            target = conn.execute('SELECT * FROM users WHERE id = ?', (target['id'],)).fetchone()
+        log_activity(user, 'user.role', 'user', target['email'],
+                     {'from': old_role, 'to': role, 'id': target['id']},
+                     self.client_address[0] if self.client_address else '')
+        return self._send_json(200, {'ok': True, 'user': row_user(target)})
+
+    def api_admin_user_perms(self):
+        """Ulanyjynyň izinlerini belleýär (rol deslapkysyndan grant/deny tapawudy)."""
+        user = self._require_manager('users.perms')
+        if not user:
+            return
+        body = self._read_json()
+        if not isinstance(body, dict):
+            return self._send_json(400, {'error': 'obýekt gerek'})
+        try:
+            target_id = int(body.get('id'))
+        except (TypeError, ValueError):
+            return self._send_json(400, {'error': 'id gerek'})
+        raw = body.get('perms') if isinstance(body.get('perms'), list) else None
+        with db() as conn:
+            target = conn.execute('SELECT * FROM users WHERE id = ?', (target_id,)).fetchone()
+            if not target:
+                return self._send_json(404, {'error': 'Ulanyjy tapylmady'})
+            if target['role'] == 'owner' or target['id'] == user['id']:
+                return self._send_json(403, {'error': 'Bu hasabyň izinleri üýtgedilmez'})
+            base = ROLE_PERMS.get(target['role'], set())
+            want = {str(x) for x in raw if str(x) in PERM_IDS} if raw is not None else set(base)
+            payload = {'grant': sorted(want - base), 'deny': sorted(base - want)}
+            conn.execute('UPDATE users SET perms = ? WHERE id = ?',
+                         (json.dumps(payload, ensure_ascii=False), target['id']))
+            conn.commit()
+            target = conn.execute('SELECT * FROM users WHERE id = ?', (target['id'],)).fetchone()
+        log_activity(user, 'user.perms', 'user', target['email'],
+                     {'role': target['role'], 'perms': sorted(effective_perms(target['role'], payload))},
+                     self.client_address[0] if self.client_address else '')
+        return self._send_json(200, {'ok': True, 'user': row_user(target)})
+
+    def api_admin_codes(self):
+        user = self._require_manager('codes.manage')
+        if not user:
+            return
+        with db() as conn:
+            rows = conn.execute('SELECT * FROM access_codes ORDER BY id DESC LIMIT 100').fetchall()
+            students = conn.execute("SELECT COUNT(*) AS n FROM users WHERE role = 'student'").fetchone()['n']
+            courses = {str(c.get('id') or c.get('_key')): c.get('title') for c in content_list(conn, 'course')}
+        codes = []
+        for r in rows:
+            item = row_access_code(r)
+            item['courseTitle'] = courses.get(str(item.get('courseId') or ''), item.get('meta', {}).get('courseTitle', ''))
+            codes.append(item)
+        return self._send_json(200, {
+            'ok': True, 'me': user['role'], 'students': students,
+            'courses': [{'id': cid, 'title': title} for cid, title in courses.items()],
+            'codes': codes})
+
+    def api_admin_code_create(self):
+        user = self._require_user()
+        if not user:
+            return
+        body = self._read_json()
+        purpose = str(body.get('purpose') or 'invite').strip()
+        role = str(body.get('role') or 'student').strip()
+        if purpose == 'course':
+            role = 'student'
+        # Hukuklar: kurs kody — ähli personel; çakylyk kody — codes.manage (+ admin roly üçin codes.admin)
+        if purpose == 'course':
+            if user['role'] not in STAFF_ROLES:
+                return self._send_json(403, {'error': 'Mugallym diňe kurs kody döredýär'})
+        else:
+            if not has_perm(user, 'codes.manage'):
+                return self._send_json(403, {'error': 'Access code döretmek hukugy ýok'})
+            if role == 'admin' and not has_perm(user, 'codes.admin'):
+                return self._send_json(403, {'error': 'Admin kody diňe Baş ýönetim döredýär'})
+        if role not in ('admin', 'teacher', 'student'):
+            return self._send_json(400, {'error': 'nädogry rol'})
+        if purpose not in ('invite', 'course'):
+            return self._send_json(400, {'error': 'nädogry maksat'})
+        minutes = body.get('minutes', ACCESS_TTL_MAX_MIN)
+        uses = body.get('uses', None)
+        course_id = str(body.get('courseId') or '').strip()
+        meta = {}
+        for key in ('teacher', 'cls', 'clsId', 'time', 'room'):
+            if body.get(key):
+                meta[key] = str(body.get(key))[:80]
+        # Izinler: `perms` berlen bolsa — şol roluň eklenji hukuklaryna deň (grant/deny)
+        raw_perms = body.get('perms')
+        if isinstance(raw_perms, list) and role in ('admin', 'teacher', 'student'):
+            want = {str(x) for x in raw_perms if str(x) in PERM_IDS}
+            if purpose == 'course':
+                want = set()
+            base = ROLE_PERMS.get(role, set())
+            meta['perms'] = sorted(want - base)
+            meta['deny'] = sorted(base - want)
+        # Ortak erişim: belli mazmunlar üçin goşmaça mugallym hukugy
+        raw_shared = body.get('shared') if isinstance(body.get('shared'), list) else []
+        if raw_shared:
+            ids = []
+            with db() as conn:
+                for cid in raw_shared[:50]:
+                    try:
+                        crow = conn.execute('SELECT id FROM content WHERE id = ?', (int(cid),)).fetchone()
+                    except (TypeError, ValueError):
+                        crow = None
+                    if crow:
+                        ids.append(int(crow['id']))
+            if ids:
+                meta['shared'] = ids
+        with db() as conn:
+            if purpose == 'course':
+                crow = conn.execute("SELECT * FROM content WHERE kind = 'course' AND (key = ? OR CAST(id AS TEXT) = ?)",
+                                    (course_id, course_id)).fetchone()
+                if not crow:
+                    return self._send_json(404, {'error': 'kurs tapylmady'})
+                citem = row_content(crow)
+                course_id = str(citem.get('id') or crow['key'] or crow['id'])
+                meta.setdefault('courseTitle', citem.get('title') or '')
+            if uses in (None, '', 'students', 'all-students'):
+                if purpose == 'course':
+                    uses = max(1, int(conn.execute("SELECT COUNT(*) AS n FROM users WHERE role = 'student'").fetchone()['n']))
+                else:
+                    uses = 1
+            else:
+                uses = int(uses)
+            row, err = new_access_code(
+                conn, role, minutes, uses, user,
+                note=str(body.get('note', '') or ''), purpose=purpose,
+                course_id=(course_id or None), meta=meta)
+            if err:
+                return self._send_json(400, {'error': err})
+        log_activity(user, 'code.create', 'code', row['code'],
+                     {'role': role, 'purpose': purpose, 'uses': uses,
+                      'perms': sorted(effective_perms(role, {'grant': meta.get('perms') or [],
+                                                             'deny': meta.get('deny') or []})),
+                      'shared': meta.get('shared') or []},
+                     self.client_address[0] if self.client_address else '')
+        return self._send_json(200, {'ok': True, 'code': row_access_code(row)})
+
+    def api_enroll_code(self):
+        """Okuwçy kurs kody bilen kursa ýazylýar (kod 1 ulanyş sarp edýär)."""
+        user = self._require_user()
+        if not user:
+            return
+        body = self._read_json()
+        with db() as conn:
+            row, err = find_access_code(conn, body.get('code', ''))
+            if err:
+                return self._send_json(400, {'error': err})
+            if (row['purpose'] or '') != 'course':
+                return self._send_json(400, {'error': 'Bu kod kurs üçin däl'})
+            if row['role'] != 'student':
+                return self._send_json(400, {'error': 'Bu kod başga rol üçin'})
+            apply_course_code(conn, user, row)
+            consume_access_code(conn, row['code'])
+            crow = conn.execute("SELECT * FROM content WHERE kind = 'course' AND (key = ? OR CAST(id AS TEXT) = ?)",
+                                (row['course_id'] or '', row['course_id'] or '')).fetchone()
+            course = row_content(crow) if crow else {'id': row['course_id']}
+            left = conn.execute('SELECT uses_left FROM access_codes WHERE code = ?', (row['code'],)).fetchone()['uses_left']
+        log_activity(user, 'enroll.code', 'course', row['course_id'] or '',
+                     {'code': row['code'], 'course': course.get('title', '')},
+                     self.client_address[0] if self.client_address else '')
+        return self._send_json(200, {'ok': True, 'course': course, 'usesLeft': int(left),
+                                     'enroll': _enroll_map(user['id'])})
+
+    def api_admin_codes_list(self):
+        return self.api_admin_codes()
+
+    def api_admin_code_revoke(self, cid):
+        user = self._require_manager('codes.manage')
+        if not user:
+            return
+        with db() as conn:
+            row = conn.execute('SELECT * FROM access_codes WHERE id = ?', (cid,)).fetchone()
+            if not row:
+                return self._send_json(404, {'error': 'Kod tapylmady'})
+            conn.execute('UPDATE access_codes SET revoked = 1 WHERE id = ?', (cid,))
+            conn.commit()
+            row = conn.execute('SELECT * FROM access_codes WHERE id = ?', (cid,)).fetchone()
+        log_activity(user, 'code.revoke', 'code', row['code'], {'role': row['role']},
+                     self.client_address[0] if self.client_address else '')
+        return self._send_json(200, {'ok': True, 'code': row_access_code(row)})
+
+    # ---------- Mazmun (content) CRUD ----------
+    def api_content(self):
+        """Ähli mazmun: kurslar, sapaklar, synaglar, çäreler, kitaplar, oýunlar, otaglar.
+
+        Bearer bar bolsa her elemana `_canEdit` goşulýar (panel üçin).
+        """
+        user = self._user()
+        with db() as conn:
+            items = content_list(conn)
+            if user:
+                items = [content_item_for_user(conn, it, user) for it in items]
+        out = {section: [] for section in CONTENT_SECTION.values()}
+        for item in items:
+            section = CONTENT_SECTION.get(item.get('_kind'))
+            if section:
+                out[section].append(item)
+        return self._send_json(200, out)
+
+    def _content_staff(self, kind, row=None, action='create'):
+        """Mazmun hukugy: `content.<kind>` izni + eýelik (üýtgetmek/pozmak üçin)."""
+        user = self._require_user()
+        if not user:
+            return None
+        if kind not in CONTENT_KINDS:
+            self._send_json(400, {'error': 'nädogry mazmun görnüşi'})
+            return None
+        if action == 'create':
+            if not has_perm(user, 'content.%s' % kind):
+                self._send_json(403, {'error': 'rugsat ýok: content.%s' % kind})
+                return None
+            return user
+        with db() as conn:
+            ok = content_can_edit(conn, user, row)
+        if not ok:
+            self._send_json(403, {'error': 'Diňe eýesi ýa-da paýlaşylan mugallym üýtgedip biler'})
+            return None
+        return user
+
+    def api_admin_content_create(self):
+        body = self._read_json()
+        kind = str(body.get('kind') or '').strip()
+        user = self._content_staff(kind)
+        if not user:
+            return
+        data = body.get('data')
+        if isinstance(data, str):
+            try:
+                data = json.loads(data)
+            except Exception:
+                return self._send_json(400, {'error': 'data JSON nädogry'})
+        if not isinstance(data, dict):
+            return self._send_json(400, {'error': 'data obýekt bolmaly'})
+        data.setdefault('byName', user['name'])
+        data.setdefault('authorId', user['id'])
+        with db() as conn:
+            row, err = save_content(conn, kind, data,
+                                    owner={'id': user['id'], 'name': user['name'], 'role': user['role']})
+            item = content_item_for_user(conn, row_content(row), user) if row else None
+        if err:
+            return self._send_json(400, {'error': err})
+        log_activity(user, 'content.create', kind, row['id'], {'title': row['title']},
+                     self.client_address[0] if self.client_address else '')
+        return self._send_json(201, {'ok': True, 'item': item})
+
+    def api_admin_content_item(self, cid, method):
+        with db() as conn:
+            row = conn.execute('SELECT * FROM content WHERE id = ?', (cid,)).fetchone()
+        if not row:
+            return self._send_json(404, {'error': 'ýazgy tapylmady'})
+        user = self._content_staff(row['kind'], row=row, action=('delete' if method == 'DELETE' else 'update'))
+        if not user:
+            return
+        title = row['title']
+        if method == 'DELETE':
+            with db() as conn:
+                conn.execute('DELETE FROM content WHERE id = ?', (cid,))
+                conn.execute('DELETE FROM content_shares WHERE content_id = ?', (cid,))
+                conn.commit()
+            log_activity(user, 'content.delete', row['kind'], cid, {'title': title},
+                         self.client_address[0] if self.client_address else '')
+            return self._send_json(200, {'ok': True})
+        body = self._read_json()
+        data = body.get('data')
+        if isinstance(data, str):
+            try:
+                data = json.loads(data)
+            except Exception:
+                return self._send_json(400, {'error': 'data JSON nädogry'})
+        if not isinstance(data, dict):
+            return self._send_json(400, {'error': 'data obýekt bolmaly'})
+        with db() as conn:
+            row2, err = save_content(conn, row['kind'], data, cid=cid)
+            item = content_item_for_user(conn, row_content(row2), user) if row2 else None
+        if err:
+            return self._send_json(400, {'error': err})
+        log_activity(user, 'content.update', row['kind'], cid, {'title': row2['title']},
+                     self.client_address[0] if self.client_address else '')
+        return self._send_json(200, {'ok': True, 'item': item})
+
+    def api_admin_content_share(self, cid, sid, method):
+        """Ortak erişim: mazmuny beýleki mugallymlara paýlaşmak (ýa-da yzyna almak)."""
+        user = self._require_user()
+        if not user:
+            return
+        with db() as conn:
+            row = conn.execute('SELECT * FROM content WHERE id = ?', (cid,)).fetchone()
+            if not row:
+                return self._send_json(404, {'error': 'ýazgy tapylmady'})
+            if not content_can_edit(conn, user, row) or not has_perm(user, 'content.share'):
+                return self._send_json(403, {'error': 'Paýlaşmak hukugy ýok'})
+            if method == 'GET':
+                shares = conn.execute(
+                    'SELECT s.*, u.email AS email, u.name AS name, u.code AS code, u.role AS role '
+                    'FROM content_shares s JOIN users u ON u.id = s.user_id '
+                    'WHERE s.content_id = ? ORDER BY s.id', (cid,)).fetchall()
+                return self._send_json(200, {'ok': True, 'shares': [{
+                    'id': s['id'], 'userId': s['user_id'], 'email': s['email'], 'name': s['name'],
+                    'code': s['code'] or '', 'role': s['role'], 'canEdit': bool(s['can_edit']),
+                    'created': s['created']} for s in shares]})
+            if method == 'DELETE':
+                if not sid:
+                    return self._send_json(400, {'error': 'userId gerek'})
+                conn.execute('DELETE FROM content_shares WHERE content_id = ? AND user_id = ?', (cid, sid))
+                conn.commit()
+                log_activity(user, 'content.unshare', row['kind'], cid,
+                             {'with': sid, 'title': row['title']},
+                             self.client_address[0] if self.client_address else '')
+                return self._send_json(200, {'ok': True})
+            if method == 'POST':
+                body = self._read_json()
+                ident = str(body.get('identifier') or body.get('email') or '').strip().lower()
+                target = None
+                if ident:
+                    if re.match(r'^\d{6,10}$', ident):
+                        target = conn.execute('SELECT * FROM users WHERE code = ?', (ident,)).fetchone()
+                    else:
+                        target = conn.execute('SELECT * FROM users WHERE email = ?', (ident,)).fetchone()
+                if not target and body.get('userId'):
+                    try:
+                        target = conn.execute('SELECT * FROM users WHERE id = ?',
+                                              (int(body['userId']),)).fetchone()
+                    except (TypeError, ValueError):
+                        target = None
+                if not target:
+                    return self._send_json(404, {'error': 'Ulanyjy tapylmady'})
+                if target['role'] not in STAFF_ROLES:
+                    return self._send_json(400, {'error': 'Diňe mugallym/ýönetim paýlaşylyp bilner'})
+                if row['owner_id'] and int(row['owner_id']) == int(target['id']):
+                    return self._send_json(400, {'error': 'Bu ulanyjy eýýäm mazmunyň eýesi'})
+                conn.execute(
+                    'INSERT INTO content_shares(content_id, user_id, can_edit, created_by, created) '
+                    'VALUES (?, ?, 1, ?, ?) ON CONFLICT(content_id, user_id) DO UPDATE SET can_edit = 1',
+                    (cid, target['id'], user['id'], now_ms()))
+                conn.commit()
+                log_activity(user, 'content.share', row['kind'], cid,
+                             {'with': target['email'], 'title': row['title']},
+                             self.client_address[0] if self.client_address else '')
+                return self._send_json(200, {'ok': True, 'userId': target['id'], 'email': target['email']})
+            return self._send_json(400, {'error': 'nädogry haýyş'})
+
+    def api_admin_attendance(self, parsed):
+        user = self._require_manager('attendance.manage')
+        if not user:
+            return
+        q = parse_qs(parsed.query)
+        email = str((q.get('email') or [''])[0]).strip().lower()
+        course = str((q.get('course') or [''])[0]).strip()
+        sql = ('SELECT a.*, u.email AS email, u.code AS code, u.name AS uname FROM attendance a '
+               'JOIN users u ON u.id = a.user_id')
+        where, args = [], []
+        if email:
+            where.append('lower(u.email) = ?')
+            args.append(email)
+        if course:
+            where.append('a.course = ?')
+            args.append(course)
+        if user['role'] not in ('owner', 'admin'):
+            # Mugallym: diňe özi bellen ýa-da öz kurslary boýunça
+            with db() as conn:
+                own = [str(c.get('title') or '') for c in content_list(conn, 'course')
+                       if (c.get('_owner') or {}).get('id') == user['id']]
+            cond = ['a.marked_by = ?']
+            args.insert(0, user['id'])
+            if own:
+                cond.append('a.course IN (%s)' % ','.join('?' for _ in own))
+                args[1:1] = own
+            where.append('(' + ' OR '.join(cond) + ')')
+        if where:
+            sql += ' WHERE ' + ' AND '.join(where)
+        sql += ' ORDER BY a.date DESC, a.id DESC LIMIT 500'
+        with db() as conn:
+            rows = conn.execute(sql, args).fetchall()
+        return self._send_json(200, {'ok': True, 'records': [{
+            'id': r['id'], 'userId': r['user_id'], 'email': r['email'], 'code': r['code'] or '',
+            'name': r['uname'], 'course': r['course'], 'date': r['date'], 'status': r['status'],
+            'note': r['note'] or '', 'markedBy': r['marked_by'], 'created': r['created'],
+        } for r in rows]})
+
+    def api_admin_enrollments(self):
+        user = self._require_manager('enrollments.manage')
+        if not user:
+            return
+        with db() as conn:
+            rows = conn.execute(
+                'SELECT e.*, u.email AS email, u.code AS code, u.name AS uname FROM enrollments e '
+                'JOIN users u ON u.id = e.user_id ORDER BY e.id DESC LIMIT 500').fetchall()
+        return self._send_json(200, {'ok': True, 'enrollments': [{
+            'id': r['id'], 'userId': r['user_id'], 'email': r['email'], 'code': r['code'] or '',
+            'name': r['uname'], 'courseId': r['course_id'], 'teacher': r['teacher'], 'cls': r['cls'],
+            'clsId': r['cls_id'], 'time': r['time'], 'room': r['room'], 'created': r['created'],
+        } for r in rows]})
+
+    def api_admin_enrollment_delete(self, eid):
+        user = self._require_manager('enrollments.manage')
+        if not user:
+            return
+        with db() as conn:
+            row = conn.execute('SELECT * FROM enrollments WHERE id = ?', (eid,)).fetchone()
+            if not row:
+                return self._send_json(404, {'error': 'ýazgy tapylmady'})
+            conn.execute('DELETE FROM enrollments WHERE id = ?', (eid,))
+            conn.commit()
+        log_activity(user, 'enrollment.delete', 'enrollment', eid,
+                     {'email': row['user_id'], 'course': row['course_id']},
+                     self.client_address[0] if self.client_address else '')
+        return self._send_json(200, {'ok': True})
+
+    # ---------- Ekran/viewport diagnostikasy (diag.log) ----------
+    def api_diag(self):
+        """Müşderiniň ekran/viewport maglumaty: diag.log (her setir JSON).
+
+        Diňe öz serwerinde ýazylýar, hiç hili şahsy maglumat saklanmaýar —
+        PWA/mobil görnüşiň nädip ölçelýändigini anyklamak üçin.
+        """
+        body = self._read_json()
+        if not isinstance(body, dict):
+            return self._send_json(400, {'error': 'obýekt gerek'})
+        rec = {}
+        for key in ('ua', 'vw', 'vh', 'cw', 'ch', 'sw', 'sh', 'dpr', 'coarse', 'fine',
+                    'standalone', 'minimal', 'meta', 'fix', 'rescue', 'side', 'bar', 'tabs', 'tview',
+                    'swctl', 'caches', 'href', 'px'):
+            val = body.get(key)
+            if isinstance(val, (str, int, float, bool)) or val is None:
+                rec[key] = val[:220] if isinstance(val, str) else val
+            elif isinstance(val, list):
+                rec[key] = [str(v)[:40] for v in val[:12]]
+        rec['ts'] = now_ms()
+        rec['ip'] = self.client_address[0] if self.client_address else ''
+        line = json.dumps(rec, ensure_ascii=False)[:2000]
+        try:
+            path = os.path.join(ROOT, 'diag.log')
+            with open(path, 'a', encoding='utf-8') as fh:
+                fh.write(line + '\n')
+            with open(path, encoding='utf-8') as fh:
+                lines = fh.readlines()
+            if len(lines) > 200:
+                with open(path, 'w', encoding='utf-8') as fh:
+                    fh.writelines(lines[-200:])
+        except Exception:
+            pass
+        return self._send_json(200, {'ok': True})
+
+    def api_users_summary(self):
+        user = self._require_user()
+        if not user:
+            return
+        with db() as conn:
+            rows = conn.execute('SELECT role, COUNT(*) AS n FROM users GROUP BY role').fetchall()
+        counts = {r['role']: r['n'] for r in rows}
+        total = sum(counts.values())
+        return self._send_json(200, {
+            'students': counts.get('student', 0),
+            'teachers': counts.get('teacher', 0),
+            'admins': counts.get('admin', 0),
+            'owners': counts.get('owner', 0),
+            'total': total})
+
+    # ---------- WebSocket ----------
+    def ws_handshake(self, parsed):
+        query = parse_qs(parsed.query)
+        token = (query.get('token') or [''])[0]
+        room = (query.get('room') or [''])[0]
+        user = user_for_token(token)
+        if not user:
+            return self._send_json(401, {'error': 'giriş talap edilýär'})
+        key = self.headers.get('Sec-WebSocket-Key')
+        if not key or self.headers.get('Upgrade', '').lower() != 'websocket':
+            return self._send_json(400, {'error': 'upgrade required'})
+
+        accept = base64.b64encode(hashlib.sha1((key + WS_GUID).encode()).digest()).decode()
+        self.send_response(101, 'Switching Protocols')
+        self.send_header('Upgrade', 'websocket')
+        self.send_header('Connection', 'Upgrade')
+        self.send_header('Sec-WebSocket-Accept', accept)
+        self.end_headers()
+
+        client = Client(self.wfile, user)
+        if room in content_rooms():
+            ws_join(client, room)
+        try:
+            self.ws_loop(client)
+        finally:
+            ws_leave(client)
+            client.alive = False
+            self.close_connection = True
+
+    def ws_loop(self, client):
+        reader = self.rfile
+        while client.alive:
+            head = reader.read(2)
+            if not head or len(head) < 2:
+                break
+            first, second = head[0], head[1]
+            opcode = first & 0x0F
+            masked = second & 0x80
+            length = second & 0x7F
+            if length == 126:
+                raw = reader.read(2)
+                if len(raw) < 2:
+                    break
+                length = struct.unpack('>H', raw)[0]
+            elif length == 127:
+                raw = reader.read(8)
+                if len(raw) < 8:
+                    break
+                length = struct.unpack('>Q', raw)[0]
+            mask = reader.read(4) if masked else b''
+            payload = reader.read(length) if length else b''
+            if mask:
+                payload = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
+
+            if opcode == 0x8:
+                break
+            if opcode == 0x9:
+                try:
+                    client.wfile.write(ws_frame(payload, opcode=0xA))
+                    client.wfile.flush()
+                except Exception:
+                    break
+                continue
+            if opcode == 0xA:
+                continue
+            if opcode in (0x1, 0x0):
+                try:
+                    msg = json.loads(payload.decode('utf-8', 'replace'))
+                except Exception:
+                    continue
+                self.ws_message(client, msg)
+
+    def ws_message(self, client, msg):
+        kind = msg.get('type')
+        if kind == 'message':
+            if not client.room:
+                return
+            name = msg.get('kind') or 'text'
+            if name not in MESSAGE_KINDS:
+                name = 'text'
+            text = str(msg.get('text', '')).strip()[:600]
+            meta = msg.get('meta') if isinstance(msg.get('meta'), dict) else {}
+            if name == 'text' and not text:
+                return
+            if name in ('image', 'video', 'file', 'audio') and not str(meta.get('url', '')).strip():
+                return
+            if name == 'location' and (meta.get('lat') is None or meta.get('lng') is None):
+                return
+            if name == 'poll':
+                opts = [str(o).strip()[:80] for o in (meta.get('options') or []) if str(o).strip()][:6]
+                if not text or len(opts) < 2:
+                    return
+                meta = {'options': opts, 'votes': [0] * len(opts), 'voters': {}}
+            message = save_message(client.room, client.user, text, name, meta)
+            ws_broadcast(client.room, {'type': 'message', 'room': client.room, 'message': message})
+        elif kind == 'vote':
+            if not client.room:
+                return
+            try:
+                msg_id = int(msg.get('id'))
+                option = int(msg.get('option'))
+            except Exception:
+                return
+            updated = apply_poll_vote(msg_id, client.user['id'], option)
+            if updated:
+                ws_broadcast(client.room, {'type': 'poll', 'room': client.room, 'message': updated})
+        elif kind == 'typing':
+            if client.room:
+                ws_broadcast(client.room,
+                             {'type': 'typing', 'room': client.room, 'name': client.user['name']},
+                             exclude=client)
+        elif kind == 'switch':
+            room = str(msg.get('room', ''))
+            if room in content_rooms() and room != client.room:
+                ws_leave(client)
+                ws_join(client, room)
+
+
+# ----------------------------------------------------------------------
+# Başlatma
+# ----------------------------------------------------------------------
+def _server_class(host):
+    """HOST IPv6 adresi ise ('::', '::1', …) AF_INET6 ile dinle; '::' iki aileyi de kabul eder."""
+    class _Server(ThreadingHTTPServer):
+        address_family = socket.AF_INET6 if ':' in host else socket.AF_INET
+        allow_reuse_address = True
+
+        def server_bind(self):
+            if self.address_family == socket.AF_INET6 and host in ('::', ''):
+                try:
+                    self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+                except OSError:
+                    pass
+            super().server_bind()
+    return _Server
+
+
+def main():
+    init_db()
+    server = _server_class(HOST)((HOST, PORT), Handler)
+    server.daemon_threads = True
+    print('BILIM serweri yayında → http://localhost:%d' % PORT)
+    print('API: /api/health · WebSocket: /ws · DB: %s' % DB_PATH)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print('\nSerwer durduruldy.')
+    finally:
+        server.server_close()
+
+
+if __name__ == '__main__':
+    main()

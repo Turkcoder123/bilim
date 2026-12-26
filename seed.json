@@ -1,0 +1,2075 @@
+{
+ "version": 1,
+ "generated": "2026-12-26T15:38:15.260Z",
+ "courses": [
+  {
+   "id": "en-headway-beginner",
+   "cat": "en",
+   "code": "EN",
+   "catName": "Iňlis dili",
+   "title": "English — Headway",
+   "sub": "(Beginner)",
+   "band": "Beginner",
+   "level": "Başlangyç",
+   "modules": 5,
+   "fig": "book",
+   "lead": "Iňlis dilini noldan başlaýanlar üçin ilkinji ädim.",
+   "summary": [
+    "Headway Beginner salamlaşmak, özüňi tanyşdyrmak we ýönekeý soraglara jogap bermek ýaly esasy gurluşlary öwredýär. Her modulda grammatika, söz baýlygy we gysga dialog bar."
+   ],
+   "what": [
+    "Elipbiý, sanlar we salamlaşma",
+    "«To be» we ýönekeý soraglar",
+    "Gündelik sözler: maşgala, öý, iş"
+   ],
+   "teachers": [
+    "Aýna Myradowa",
+    "Merdan Aşyrow",
+    "Selbi Nurýewa"
+   ]
+  },
+  {
+   "id": "en-headway-elementary",
+   "cat": "en",
+   "code": "EN",
+   "catName": "Iňlis dili",
+   "title": "English — Headway",
+   "sub": "(Elementary)",
+   "band": "Elementary",
+   "level": "Başlangyç",
+   "modules": 5,
+   "fig": "book",
+   "lead": "Başlangyç bilimli okuwçylar üçin gündelik söhbet derejesi.",
+   "summary": [
+    "Headway Elementary häzirki we geçen zamanlary, sözleriň köplügini öwredýär; okuwçy ownuk söhbeti düşünip, özi gysga gürrüň berip bilýär."
+   ],
+   "what": [
+    "Present Simple we Present Continuous",
+    "«There is / there are» gurluşy",
+    "Söwda, ýol we wagt soraglary"
+   ],
+   "teachers": [
+    "Aýna Myradowa",
+    "Merdan Aşyrow",
+    "Selbi Nurýewa"
+   ]
+  },
+  {
+   "id": "en-headway-pre",
+   "cat": "en",
+   "code": "EN",
+   "catName": "Iňlis dili",
+   "title": "English — Headway",
+   "sub": "(Pre-Intermediate)",
+   "band": "Pre-Intermediate",
+   "level": "Orta",
+   "modules": 6,
+   "fig": "chat",
+   "lead": "Söhbeti uzaltmak we pikir alyşmak üçin.",
+   "summary": [
+    "Headway Pre-Intermediate geçen zamanlary, deňeşdirmeleri we meýilnamalary öwredýär. Modullaryň soňunda okuwçy gündelik temada birnäçe minutlap gürrüň edip bilýär."
+   ],
+   "what": [
+    "Past Simple we Past Continuous",
+    "Deňeşdirme derejeleri",
+    "Meýilnama («going to», «will»)"
+   ],
+   "teachers": [
+    "Aýna Myradowa",
+    "Merdan Aşyrow",
+    "Selbi Nurýewa"
+   ]
+  },
+  {
+   "id": "en-headway-inter",
+   "cat": "en",
+   "code": "EN",
+   "catName": "Iňlis dili",
+   "title": "English — Headway",
+   "sub": "(Intermediate)",
+   "band": "Intermediate",
+   "level": "Orta",
+   "modules": 6,
+   "fig": "bridge",
+   "lead": "Pikirleri anyk we düşnükli aýtmak üçin.",
+   "summary": [
+    "Headway Intermediate şertli sözlemler, passiw gurluşlar we gytaklaýyn soraglar bilen işleýär; tekstleri okap, esasy pikiri çykarmagy öwredýär."
+   ],
+   "what": [
+    "Conditional I-II, passiw gurluşlar",
+    "Tekst okamak we esasy pikir",
+    "Söhbet strategiýalary: pikir bildirmek"
+   ],
+   "teachers": [
+    "Aýna Myradowa",
+    "Merdan Aşyrow",
+    "Selbi Nurýewa"
+   ]
+  },
+  {
+   "id": "en-headway-upper",
+   "cat": "en",
+   "code": "EN",
+   "catName": "Iňlis dili",
+   "title": "English — Headway",
+   "sub": "(Upper-Intermediate)",
+   "band": "Upper-Intermediate",
+   "level": "Ýokary",
+   "modules": 6,
+   "fig": "columns",
+   "lead": "Çylşyrymly tekstler we erkin söhbet derejesi.",
+   "summary": [
+    "Headway Upper-Intermediate idiomlar, modal işlikler we akademik söz baýlygy bilen işleýär. Okuwçy çylşyrymly teksti düşünip, öz pikrini anyk beýan edýär."
+   ],
+   "what": [
+    "Modal işlikler we çaklamalar",
+    "Idiomalar we söz düzümleri",
+    "Esse we hat ýazmak"
+   ],
+   "teachers": [
+    "Aýna Myradowa",
+    "Merdan Aşyrow",
+    "Selbi Nurýewa"
+   ]
+  },
+  {
+   "id": "en-headway-adv",
+   "cat": "en",
+   "code": "EN",
+   "catName": "Iňlis dili",
+   "title": "English — Headway",
+   "sub": "(Advanced)",
+   "band": "Advanced",
+   "level": "Ýokary",
+   "modules": 6,
+   "fig": "dome",
+   "lead": "Akademik we hünär iňlisçesi.",
+   "summary": [
+    "Headway Advanced çylşyrymly grammatiki gurluşlary, stil tapawutlaryny we hünär dilini öwredýär. Kurs synaga we işe taýýarlaýar."
+   ],
+   "what": [
+    "Inwersiýa we çylşyrymly gurluşlar",
+    "Stil: resmi we samsyk dil",
+    "Prezentasiýa we esse ýazmak"
+   ],
+   "teachers": [
+    "Aýna Myradowa",
+    "Merdan Aşyrow",
+    "Selbi Nurýewa"
+   ]
+  },
+  {
+   "id": "en-file-beginner",
+   "cat": "en",
+   "code": "EN",
+   "catName": "Iňlis dili",
+   "title": "English — English File",
+   "sub": "(Beginner)",
+   "band": "Beginner",
+   "level": "Başlangyç",
+   "modules": 5,
+   "fig": "book",
+   "lead": "Söhbet we aýtys bilen başlanýan myhman dostlugy kursy.",
+   "summary": [
+    "English File Beginner gysga dialoglar, aýtys maşklary we «Practical English» bölümleri bilen gurlan. Okuwçy ilkinji gününden gündelik sözlemleri ulanyp başlaýar."
+   ],
+   "what": [
+    "Salamlaşma we tanyşlyk dialogyny",
+    "Harplar we sesler (aýtys)",
+    "Sözlem gurmak: «I am / You are»"
+   ],
+   "teachers": [
+    "Aýna Myradowa",
+    "Merdan Aşyrow",
+    "Selbi Nurýewa"
+   ]
+  },
+  {
+   "id": "en-file-elementary",
+   "cat": "en",
+   "code": "EN",
+   "catName": "Iňlis dili",
+   "title": "English — English File",
+   "sub": "(Elementary)",
+   "band": "Elementary",
+   "level": "Başlangyç",
+   "modules": 5,
+   "fig": "book",
+   "lead": "Gündelik ýagdaýlar üçin amaly sözlemler.",
+   "summary": [
+    "English File Elementary söwda, kafe, ýol we wagt temalaryny öwredýär. Her bölümde diňlemek we takrarlamak üçin gysga ýazgylar bar."
+   ],
+   "what": [
+    "Söwda we kafe söhbetleri",
+    "Sagat, sene we bahalar",
+    "Present Simple: gündelik hereketler"
+   ],
+   "teachers": [
+    "Aýna Myradowa",
+    "Merdan Aşyrow",
+    "Selbi Nurýewa"
+   ]
+  },
+  {
+   "id": "en-file-pre",
+   "cat": "en",
+   "code": "EN",
+   "catName": "Iňlis dili",
+   "title": "English — English File",
+   "sub": "(Pre-Intermediate)",
+   "band": "Pre-Intermediate",
+   "level": "Orta",
+   "modules": 6,
+   "fig": "chat",
+   "lead": "Söhbeti dowam etdirmek we sorag bermek.",
+   "summary": [
+    "English File Pre-Intermediate gündelik temalarda pikir alyşmagy, sorag bermegi we jogap bermegi öwredýär. Modullaryň soňunda okuwçy erkin söhbet gurýar."
+   ],
+   "what": [
+    "Söz soraglary we gysga jogaplar",
+    "Häzirki zaman görnüşleri",
+    "Söhbet: iş, dynç alyş, maşgala"
+   ],
+   "teachers": [
+    "Aýna Myradowa",
+    "Merdan Aşyrow",
+    "Selbi Nurýewa"
+   ]
+  },
+  {
+   "id": "en-file-inter",
+   "cat": "en",
+   "code": "EN",
+   "catName": "Iňlis dili",
+   "title": "English — English File",
+   "sub": "(Intermediate)",
+   "band": "Intermediate",
+   "level": "Orta",
+   "modules": 6,
+   "fig": "bridge",
+   "lead": "Diňlemek we düşünmek başarnygyny berkitmek.",
+   "summary": [
+    "English File Intermediate hakyky ýazgylar bilen diňlemek we okamak başarnygyny ösdürýär; grammatika gündelik söhbetde ulanylýar."
+   ],
+   "what": [
+    "Diňlemek: podkast we interwýu",
+    "Şertli sözlemler we maslahat",
+    "Okamak: gysga makalalar"
+   ],
+   "teachers": [
+    "Aýna Myradowa",
+    "Merdan Aşyrow",
+    "Selbi Nurýewa"
+   ]
+  },
+  {
+   "id": "en-file-upper",
+   "cat": "en",
+   "code": "EN",
+   "catName": "Iňlis dili",
+   "title": "English — English File",
+   "sub": "(Upper-Intermediate)",
+   "band": "Upper-Intermediate",
+   "level": "Ýokary",
+   "modules": 6,
+   "fig": "columns",
+   "lead": "Erkin söhbet we çylşyrymly tekstler.",
+   "summary": [
+    "English File Upper-Intermediate çylşyrymly grammatikany we dürli stil tapawutlaryny öwredýär. Okuwçy çalt gürleýişi düşünip, özi pikir bildirýär."
+   ],
+   "what": [
+    "Çalt söhbet we düşüniş",
+    "Stil tapawutlary: resmi / samsyk",
+    "Tankydy okamak"
+   ],
+   "teachers": [
+    "Aýna Myradowa",
+    "Merdan Aşyrow",
+    "Selbi Nurýewa"
+   ]
+  },
+  {
+   "id": "en-file-adv",
+   "cat": "en",
+   "code": "EN",
+   "catName": "Iňlis dili",
+   "title": "English — English File",
+   "sub": "(Advanced)",
+   "band": "Advanced",
+   "level": "Ýokary",
+   "modules": 6,
+   "fig": "dome",
+   "lead": "Synag we hünär üçin iňlis dili.",
+   "summary": [
+    "English File Advanced inçe grammatiki tapawutlary, idiomalary we akademik ýazuwy öwredýär. Kurs ýokary derejeli synaglara taýýarlaýar."
+   ],
+   "what": [
+    "Idiomalar we çylşyrymly düşünjeler",
+    "Akademik ýazuw we referat",
+    "Prezentasiýa we söhbet tilsimi"
+   ],
+   "teachers": [
+    "Aýna Myradowa",
+    "Merdan Aşyrow",
+    "Selbi Nurýewa"
+   ]
+  },
+  {
+   "id": "ru-doroga-1",
+   "cat": "ru",
+   "code": "RU",
+   "catName": "Rus dili",
+   "title": "Дорого в Россию",
+   "sub": "(Başlangyç (A1))",
+   "band": "Başlangyç (A1)",
+   "level": "Başlangyç",
+   "modules": 5,
+   "fig": "columns",
+   "lead": "Rus dilini noldan: kiril elipbiýi we gündelik sözler.",
+   "summary": [
+    "«Дорого в Россию» kursy kiril elipbiýinden başlap, salamlaşma, sanlar we söwda söhbetlerini öwredýär. Her modulda okalýan tekst we gysga dialog bar."
+   ],
+   "what": [
+    "Kiril elipbiýi we okamak",
+    "Salamlaşma, tanşlyk, sanylar",
+    "Söwda we ýol soraglary"
+   ],
+   "teachers": [
+    "Olga Kowalýowa",
+    "Natalýa Sokolowa"
+   ]
+  },
+  {
+   "id": "ru-doroga-2",
+   "cat": "ru",
+   "code": "RU",
+   "catName": "Rus dili",
+   "title": "Дорого в Россию",
+   "sub": "(Orta (A2))",
+   "band": "Orta (A2)",
+   "level": "Orta",
+   "modules": 5,
+   "fig": "columns",
+   "lead": "Söhbeti gurmak: iş, maşgala we şäher.",
+   "summary": [
+    "«Дорого в Россию» orta derejesi rus diliniň düşümlerini (padež) we işlik zamanlaryny öwredýär. Okuwçy ownuk hekaýany aýdyp, soraglara jogap berip bilýär."
+   ],
+   "what": [
+    "Düşümler (padež) bilen tanyşlyk",
+    "Işlik zamanlary we hereket",
+    "Şäher, ulag we duşuşyk"
+   ],
+   "teachers": [
+    "Olga Kowalýowa",
+    "Natalýa Sokolowa"
+   ]
+  },
+  {
+   "id": "ru-doroga-3",
+   "cat": "ru",
+   "code": "RU",
+   "catName": "Rus dili",
+   "title": "Дорого в Россию",
+   "sub": "(Ýokary (B1))",
+   "band": "Ýokary (B1)",
+   "level": "Ýokary",
+   "modules": 5,
+   "fig": "columns",
+   "lead": "Erkin söhbet we rus medeniýeti bilen tanyşlyk.",
+   "summary": [
+    "«Дорого в Россию» ýokary derejesi çylşyrymly düşüm gurluşlaryny, aspektleri we resmi ýazuwy öwredýär. Okuwçy erkin söhbet edip, tekst düşündirip bilýär."
+   ],
+   "what": [
+    "Işligiň aspektleri",
+    "Resmi hat we beýannama",
+    "Tekst okamak we düşündirmek"
+   ],
+   "teachers": [
+    "Olga Kowalýowa",
+    "Natalýa Sokolowa"
+   ]
+  },
+  {
+   "id": "ru-suvenir-1",
+   "cat": "ru",
+   "code": "RU",
+   "catName": "Rus dili",
+   "title": "Русский сувенир",
+   "sub": "(Başlangyç (A1))",
+   "band": "Başlangyç (A1)",
+   "level": "Başlangyç",
+   "modules": 5,
+   "fig": "dome",
+   "lead": "Rus dili we medeniýet bir kitapda.",
+   "summary": [
+    "«Русский сувенир» kursy dil bilen bilelikde rus medeniýetini, däp-dessurlaryny we baýramlaryny tanadyş edýär. Başlangyç modullar okamak we aýtys bilen başlaýar."
+   ],
+   "what": [
+    "Kiril elipbiýi we aýtys",
+    "Baýramlar we däp-dessurlar",
+    "Bilelikdäki gysga söhbetler"
+   ],
+   "teachers": [
+    "Olga Kowalýowa",
+    "Natalýa Sokolowa"
+   ]
+  },
+  {
+   "id": "ru-suvenir-2",
+   "cat": "ru",
+   "code": "RU",
+   "catName": "Rus dili",
+   "title": "Русский сувенир",
+   "sub": "(Orta (A2))",
+   "band": "Orta (A2)",
+   "level": "Orta",
+   "modules": 5,
+   "fig": "dome",
+   "lead": "Medeniýet arkaly dil öwreniş.",
+   "summary": [
+    "«Русский сувенир» orta derejesinde surat, aýdym we gysga hekaýalar arkaly söz baýlygy ösdürilýär. Modullaryň soňunda okuwçy temada öz pikrini beýan edýär."
+   ],
+   "what": [
+    "Tema boýunça söz baýlygy",
+    "Surat we hekaýa arkaly okamak",
+    "Öz pikriňi beýan etmek"
+   ],
+   "teachers": [
+    "Olga Kowalýowa",
+    "Natalýa Sokolowa"
+   ]
+  },
+  {
+   "id": "ru-suvenir-3",
+   "cat": "ru",
+   "code": "RU",
+   "catName": "Rus dili",
+   "title": "Русский сувенир",
+   "sub": "(Ýokary (B1))",
+   "band": "Ýokary (B1)",
+   "level": "Ýokary",
+   "modules": 5,
+   "fig": "dome",
+   "lead": "Edebiýat we medeniýet boýunça söhbet.",
+   "summary": [
+    "«Русский сувенир» ýokary derejesi rus edebiýatynyň gysga tekstleri we medeni tankydy okamak bilen gurlan. Kurs erkin söhbet we ýazuw işine taýýarlaýar."
+   ],
+   "what": [
+    "Edebi tekstleri okamak",
+    "Medeniýet barada söhbet",
+    "Esse we pikir ýazmak"
+   ],
+   "teachers": [
+    "Olga Kowalýowa",
+    "Natalýa Sokolowa"
+   ]
+  },
+  {
+   "id": "zh-hsk1",
+   "cat": "zh",
+   "code": "ZH",
+   "catName": "Hytaý dili",
+   "title": "Hytaý dili — HSK 1",
+   "sub": "(HSK 1)",
+   "band": "HSK 1",
+   "level": "Başlangyç",
+   "modules": 5,
+   "fig": "book",
+   "lead": "Iň esasy 150 söz, pinyin we 4 ton.",
+   "summary": [
+    "HSK 1 kursy hytaý diliniň dört tonuna, pinyin ýazuwyna we iň zerur 150 sözi öwrenmäge gönükdirilen. Her modulda ýazuw tertibi we gysga dialog bar."
+   ],
+   "what": [
+    "Pinyin we dört ton",
+    "150 esasy söz",
+    "Ýönekeý dialog: salamlaşma, sanylar"
+   ],
+   "teachers": [
+    "Li Wei",
+    "Aýgül Bäşimowa"
+   ]
+  },
+  {
+   "id": "zh-hsk2",
+   "cat": "zh",
+   "code": "ZH",
+   "catName": "Hytaý dili",
+   "title": "Hytaý dili — HSK 2",
+   "sub": "(HSK 2)",
+   "band": "HSK 2",
+   "level": "Orta",
+   "modules": 5,
+   "fig": "chat",
+   "lead": "Gündelik söhbet üçin 300 söz.",
+   "summary": [
+    "HSK 2 kursy gündelik ýagdaýlarda (söwda, ýol, wagt) söhbet gurmak üçin zerur sözleri we gurluşlary öwredýär. Okuwçy gysga söhbeti düşünip bilýär."
+   ],
+   "what": [
+    "300 söz we gündelik gurluşlar",
+    "Söwda, ýol we wagt söhbetleri",
+    "Ýazuw: 100 ieroglif"
+   ],
+   "teachers": [
+    "Li Wei",
+    "Aýgül Bäşimowa"
+   ]
+  },
+  {
+   "id": "zh-hsk3",
+   "cat": "zh",
+   "code": "ZH",
+   "catName": "Hytaý dili",
+   "title": "Hytaý dili — HSK 3",
+   "sub": "(HSK 3)",
+   "band": "HSK 3",
+   "level": "Ýokary",
+   "modules": 6,
+   "fig": "bridge",
+   "lead": "Erkin söhbet sadasy: 600 söz.",
+   "summary": [
+    "HSK 3 kursy çylşyrymly gurluşlar, deňeşdirmeler we netije baglaýjylar bilen işleýär; okuwçy uzyn tekstleri okap, pikirini beýan edýär."
+   ],
+   "what": [
+    "600 söz we çylşyrymly gurluşlar",
+    "Uzyn tekst we hekaýa",
+    "Pikir beýan etmek we tankyt"
+   ],
+   "teachers": [
+    "Li Wei",
+    "Aýgül Bäşimowa"
+   ]
+  },
+  {
+   "id": "web-design",
+   "cat": "web",
+   "code": "WEB",
+   "catName": "Web design",
+   "title": "Web design",
+   "sub": "(Bir kurs)",
+   "band": "Bir kurs",
+   "level": "Başlangyç",
+   "modules": 6,
+   "fig": "columns",
+   "lead": "Saýt döretmegiň esaslary: HTML, CSS we dizaýn.",
+   "summary": [
+    "Web design kursy sahypanyň gurluşyndan (HTML) başlap, stil berilmegine (CSS), ykjam düzüme we ýönekeý hereketlere çenli ähli ädimleri öwredýär. Kursyň soňunda okuwçy öz sahypasyny çap edip bilýär."
+   ],
+   "what": [
+    "HTML gurluşy we semantika",
+    "CSS: reňk, tipografiýa, grid",
+    "Ykjam düzüm we hereket; sahypany çap etmek"
+   ],
+   "teachers": [
+    "Rustem Durdyýew"
+   ]
+  },
+  {
+   "id": "python",
+   "cat": "py",
+   "code": "PY",
+   "catName": "Python programming",
+   "title": "Python programming",
+   "sub": "(Bir kurs)",
+   "band": "Bir kurs",
+   "level": "Orta",
+   "modules": 8,
+   "fig": "calc",
+   "lead": "Programmirlemäniň esaslaryndan kiçi taslama çenli.",
+   "summary": [
+    "Python kursy üýtgeýänlerden we şertlerden başlap, funksiýalar, sanawlar, faýllar we OOP esaslaryna çenli yzygiderli geçýär. Her modulda amaly gönükmeler bar."
+   ],
+   "what": [
+    "Sintaksis: üýtgeýän, şert, sikl",
+    "Funksiýalar, sanawlar we sözlükler",
+    "Faýl, modul we OOP; kiçi taslama"
+   ],
+   "teachers": [
+    "Kerim Alyýew"
+   ]
+  }
+ ],
+ "lessons": [
+  {
+   "id": "l1",
+   "title": "A / The",
+   "sub": "in English",
+   "webm": "video/flower.webm",
+   "mp4": "video/flower.mp4"
+  },
+  {
+   "id": "l2",
+   "title": "Prepositions",
+   "sub": "in / on / at",
+   "mp4": "video/friday.mp4"
+  }
+ ],
+ "exams": [
+  {
+   "id": "ex-en-basic",
+   "cat": "en",
+   "bank": "english",
+   "code": "4821",
+   "motif": "globe",
+   "title": "English — Başlangyç synag",
+   "sub": "Headway Beginner · modul 1–5",
+   "date": "5 Ýanwar, 2027",
+   "time": "10:00 – 10:30",
+   "room": "Room 1",
+   "minutes": 20,
+   "lead": "Başlangyç derejäniň esas grammatikasy: artikllar, işlik zamanlary we söz tertibi.",
+   "what": [
+    "10 sorag · her soragda 4 jogapdan biri dogry",
+    "Dowamlylygy: 20 minut",
+    "Her dogry jogap: +10 XP"
+   ],
+   "questions": [
+    {
+     "q": "Which word is the article?",
+     "options": [
+      "a",
+      "the",
+      "is",
+      "are"
+     ],
+     "correct": 1
+    },
+    {
+     "q": "Choose the correct sentence.",
+     "options": [
+      "I am a student.",
+      "I is a student.",
+      "I are a student.",
+      "I be a student."
+     ],
+     "correct": 0
+    },
+    {
+     "q": "What is the plural of \"child\"?",
+     "options": [
+      "childs",
+      "children",
+      "childes",
+      "childrens"
+     ],
+     "correct": 1
+    },
+    {
+     "q": "She ___ to school every day.",
+     "options": [
+      "go",
+      "goes",
+      "going",
+      "gone"
+     ],
+     "correct": 1
+    },
+    {
+     "q": "Which word is a preposition?",
+     "options": [
+      "quickly",
+      "in",
+      "and",
+      "she"
+     ],
+     "correct": 1
+    },
+    {
+     "q": "What is the past tense of \"go\"?",
+     "options": [
+      "goed",
+      "gone",
+      "went",
+      "going"
+     ],
+     "correct": 2
+    },
+    {
+     "q": "We use \"an\" before…",
+     "options": [
+      "a consonant sound",
+      "a vowel sound",
+      "a number",
+      "a plural noun"
+     ],
+     "correct": 1
+    },
+    {
+     "q": "Choose the correct question.",
+     "options": [
+      "Where you live?",
+      "Where do you live?",
+      "Where you do live?",
+      "You live where?"
+     ],
+     "correct": 1
+    },
+    {
+     "q": "They ___ playing football now.",
+     "options": [
+      "am",
+      "is",
+      "are",
+      "be"
+     ],
+     "correct": 2
+    },
+    {
+     "q": "A synonym of \"happy\" is…",
+     "options": [
+      "sad",
+      "angry",
+      "glad",
+      "tired"
+     ],
+     "correct": 2
+    }
+   ]
+  },
+  {
+   "id": "ex-math-mental",
+   "cat": "math",
+   "bank": "math",
+   "code": "7315",
+   "motif": "bolt",
+   "title": "Matematika — Mental hasap",
+   "sub": "Arifmetik türgenleşik · 1-nji tapgyr",
+   "date": "7 Ýanwar, 2027",
+   "time": "11:00 – 11:20",
+   "room": "Room 2",
+   "minutes": 15,
+   "lead": "Goşmak, aýyrmak, köpeltmek we göterim hasaplary boýunça çalt pikir synagy.",
+   "what": [
+    "10 sorag · san hasaplary",
+    "Dowamlylygy: 15 minut",
+    "Her dogry jogap: +10 XP"
+   ],
+   "questions": [
+    {
+     "q": "7 + 8 = ?",
+     "options": [
+      "15",
+      "14",
+      "16",
+      "17"
+     ],
+     "correct": 0
+    },
+    {
+     "q": "12 × 4 = ?",
+     "options": [
+      "44",
+      "46",
+      "48",
+      "52"
+     ],
+     "correct": 2
+    },
+    {
+     "q": "81 ÷ 9 = ?",
+     "options": [
+      "7",
+      "8",
+      "9",
+      "11"
+     ],
+     "correct": 2
+    },
+    {
+     "q": "25 − 9 = ?",
+     "options": [
+      "14",
+      "16",
+      "15",
+      "18"
+     ],
+     "correct": 1
+    },
+    {
+     "q": "Haýsy san jübüt (even)?",
+     "options": [
+      "17",
+      "23",
+      "34",
+      "45"
+     ],
+     "correct": 2
+    },
+    {
+     "q": "Bir sagatda näçe minut bar?",
+     "options": [
+      "45",
+      "60",
+      "30",
+      "90"
+     ],
+     "correct": 1
+    },
+    {
+     "q": "3² + 4 = ?",
+     "options": [
+      "10",
+      "12",
+      "13",
+      "14"
+     ],
+     "correct": 2
+    },
+    {
+     "q": "80-iň 50 %-i näçe?",
+     "options": [
+      "30",
+      "35",
+      "40",
+      "45"
+     ],
+     "correct": 2
+    },
+    {
+     "q": "4, 8, 12, 16, … nobatdaky san?",
+     "options": [
+      "18",
+      "20",
+      "22",
+      "24"
+     ],
+     "correct": 1
+    },
+    {
+     "q": "Üçburçlugyň burçlarynyň jemi näçe gradus?",
+     "options": [
+      "180",
+      "90",
+      "270",
+      "360"
+     ],
+     "correct": 0
+    }
+   ]
+  },
+  {
+   "id": "ex-web-basics",
+   "cat": "web",
+   "bank": "web",
+   "code": "2468",
+   "motif": "bar",
+   "title": "Web design — Esaslar",
+   "sub": "HTML we CSS sintaksisi",
+   "date": "9 Ýanwar, 2027",
+   "time": "14:00 – 14:25",
+   "room": "Room 3",
+   "minutes": 25,
+   "lead": "HTML tegmekleri, CSS häsiýetleri we sahypa gurluşy boýunça esasy soraglar.",
+   "what": [
+    "10 sorag · HTML/CSS",
+    "Dowamlylygy: 25 minut",
+    "Her dogry jogap: +10 XP"
+   ],
+   "questions": [
+    {
+     "q": "HTML-de sahypanyň ady haýsy elementde ýazylýar?",
+     "options": [
+      "<title>",
+      "<head>",
+      "<h1>",
+      "<meta>"
+     ],
+     "correct": 0
+    },
+    {
+     "q": "CSS-de zemin reňkini haýsy häsiýet berýär?",
+     "options": [
+      "color",
+      "background-color",
+      "font-color",
+      "fill"
+     ],
+     "correct": 1
+    },
+    {
+     "q": "Haýsy teg sahypada sözbaşy döredýär?",
+     "options": [
+      "<div>",
+      "<span>",
+      "<h1>",
+      "<br>"
+     ],
+     "correct": 2
+    },
+    {
+     "q": "Baglanyşygy täze penjiredäki açýan häsiýet haýsy?",
+     "options": [
+      "target=\"_blank\"",
+      "rel=\"noopener\"",
+      "href=\"#new\"",
+      "open=\"new\""
+     ],
+     "correct": 0
+    },
+    {
+     "q": "Flex konteýneri haýsy häsiýet bilen döredilýär?",
+     "options": [
+      "display: grid",
+      "display: flex",
+      "position: flex",
+      "align: flex"
+     ],
+     "correct": 1
+    },
+    {
+     "q": "Haýsy ýazgy dogry CSS-ä?",
+     "options": [
+      "p { color: red; }",
+      "p = { color: red }",
+      "p(color: red)",
+      "p: color(red)"
+     ],
+     "correct": 0
+    },
+    {
+     "q": "JavaScript-de üýtgemez baha haýsy söz bilen yglan edilýär?",
+     "options": [
+      "let",
+      "var",
+      "const",
+      "define"
+     ],
+     "correct": 2
+    },
+    {
+     "q": "Sahypanyň esasy mazmunynyň konteýneri haýsy teg bolýar?",
+     "options": [
+      "<main>",
+      "<body>",
+      "<section>",
+      "<article>"
+     ],
+     "correct": 0
+    },
+    {
+     "q": "Tekstiň ölçegini haýsy häsiýet belleýär?",
+     "options": [
+      "text-width",
+      "font-size",
+      "text-size",
+      "size"
+     ],
+     "correct": 1
+    },
+    {
+     "q": "Elementiň içindäki boşlugy haýsy häsiýet artdyrýar?",
+     "options": [
+      "margin",
+      "padding",
+      "border",
+      "outline"
+     ],
+     "correct": 1
+    }
+   ]
+  },
+  {
+   "id": "ex-py-start",
+   "cat": "py",
+   "bank": "python",
+   "code": "9034",
+   "motif": "robot",
+   "title": "Python — Başlangyç",
+   "sub": "Sintaksis we esas düşünjeler",
+   "date": "12 Ýanwar, 2027",
+   "time": "09:30 – 09:55",
+   "room": "Room 1",
+   "minutes": 25,
+   "lead": "Python sintaksisi, üýtgeýänler, sanawlar we ýönekeý funksiýalar.",
+   "what": [
+    "10 sorag · Python esaslary",
+    "Dowamlylygy: 25 minut",
+    "Her dogry jogap: +10 XP"
+   ],
+   "questions": [
+    {
+     "q": "Ekrana çykarmak üçin haýsy funksiýa ulanylýar?",
+     "options": [
+      "echo()",
+      "print()",
+      "console.log()",
+      "write()"
+     ],
+     "correct": 1
+    },
+    {
+     "q": "Bitin sanlaryň tipi haýsy?",
+     "options": [
+      "int",
+      "num",
+      "integer",
+      "digit"
+     ],
+     "correct": 0
+    },
+    {
+     "q": "len(\"BILIM\") näçe gaýtarýar?",
+     "options": [
+      "4",
+      "5",
+      "6",
+      "7"
+     ],
+     "correct": 1
+    },
+    {
+     "q": "Sanawyň (list) nähili ýazylýar?",
+     "options": [
+      "(1, 2, 3)",
+      "{1, 2, 3}",
+      "[1, 2, 3]",
+      "<1, 2, 3>"
+     ],
+     "correct": 2
+    },
+    {
+     "q": "Şertiň (if) dogry ýazgysy haýsy?",
+     "options": [
+      "if x > 5:",
+      "if (x > 5) {",
+      "if x > 5 then",
+      "if x > 5 {"
+     ],
+     "correct": 0
+    },
+    {
+     "q": "Teswir (comment) haýsy nyşan bilen başlaýar?",
+     "options": [
+      "//",
+      "#",
+      "/*",
+      "--"
+     ],
+     "correct": 1
+    },
+    {
+     "q": "\"bilim\".upper() näme gaýtarýar?",
+     "options": [
+      "BILIM",
+      "bilim",
+      "Bilim",
+      "bILIM"
+     ],
+     "correct": 0
+    },
+    {
+     "q": "Haýsy söz Python-da açar söz däl?",
+     "options": [
+      "def",
+      "class",
+      "fun",
+      "while"
+     ],
+     "correct": 2
+    },
+    {
+     "q": "2 ** 3 näçe bolar?",
+     "options": [
+      "6",
+      "8",
+      "9",
+      "16"
+     ],
+     "correct": 1
+    },
+    {
+     "q": "Sanawyň elementleriniň sanyny haýsy funksiýa berýär?",
+     "options": [
+      "size()",
+      "count()",
+      "len()",
+      "length()"
+     ],
+     "correct": 2
+    }
+   ]
+  }
+ ],
+ "events": [
+  {
+   "title": "Halloween Çäresi",
+   "date": "31 Oktýabr, 2026",
+   "time": "18:00 - 20:00",
+   "place": "Esasy zal · 2-nji gat",
+   "lead": "Iňlis dilinde gyssagly söhbet we kostýum bäsleşigi bilen baýram agşamy.",
+   "summary": [
+    "Halloween Çäresi okuwçylar üçin iňlis dilinde gürleşip, oýun oýnap boljak agşam. Her topar öz kostýumyny we gysga sahna çykyşyny görkezýär.",
+    "Agşamyň dowamynda hekaýa aýtmak we söz baýlygy oýunlary bolýar; iň gowy topara sowgat berilýär."
+   ],
+   "what": [
+    "Kostýum bäsleşigi (toparlyk)",
+    "Iňlis dilinde gysga sahna çykyşy",
+    "Söz baýlygy oýunlary we sowgatlar"
+   ],
+   "svg": "<circle cx=\"12\" cy=\"14\" r=\"7.5\"/><path d=\"M12 6.5c0-2 1-3 3-3M9 8c-2 2-2 10 0 12M15 8c2 2 2 10 0 12\"/>"
+  },
+  {
+   "title": "Final Exam",
+   "date": "15 Dekabr, 2026",
+   "time": "10:00 - 12:00",
+   "place": "Synp A · 1-nji gat",
+   "lead": "Semestriň netijelerini barlamak üçin gutarnykly synag.",
+   "summary": [
+    "Final Exam ähli geçilen modullar boýunça gutarnykly barlag. Synag 60 soragdan ybarat bolup, okamak, diňlemek we grammatika bölümlerinden durýar.",
+    "Netijeler 3 günüň içinde portalda görkezilýär; 70% we ondan ýokary netije alanlar sertifikat alýar."
+   ],
+   "what": [
+    "60 sorag: okamak, diňlemek, grammatika",
+    "Wagty: 2 sagat",
+    "70%+ netije → sertifikat"
+   ],
+   "svg": "<rect x=\"5\" y=\"4\" width=\"13\" height=\"17\" rx=\"3\"/><path d=\"M8.5 9h6M8.5 13h4\"/><path d=\"m14 19 3 3 5-6\"/>"
+  }
+ ],
+ "books": [
+  {
+   "title": "The Little Prince",
+   "author": "Antoine de Saint-Exupéry",
+   "level": "Elementary",
+   "cover": "The Little Prince",
+   "motif": "star",
+   "info": {
+    "lead": "Kiçijik şazadanyň syýahaty we dostluk baradaky gysga erteki.",
+    "summary": [
+     "Uçarmanyň çölüne düşen awiator kiçijik bir oglan bilen duşuşýar. Oglan öz kiçijik planetasyndan, söýgüli gülünden we syýahat eden beýleki planetalaryndan gürrüň berýär.",
+     "Ertekiler arkaly kitap dostlugyň, jogapkärçiligiň we adamyň ýürek bilen görmeginiň manysyny düşündirýär. Her ýaşdaky okuwçy üçin gysga, ýöne çuňňur hekaýa."
+    ],
+    "points": [
+     "Awiator bilen kiçijik şazadanyň çölde duşuşygy",
+     "Şazadanyň planetalaryň arasyndaky syýahaty",
+     "Gül we tulki bilen dostluk sapagy",
+     "«Ýürek bilen görmek» baradaky esasy pikir"
+    ],
+    "castLabel": "Baş gahrymanlar",
+    "cast": [
+     "Kiçijik şazada — kiçijik planetadan gelen oglan",
+     "Awiator — çölde düşen uçarman",
+     "Gül — şazadanyň söýgüli güli",
+     "Tulki — dostlugyň manysyny düşündirýär"
+    ],
+    "words": [
+     {
+      "en": "desert",
+      "tk": "çöl"
+     },
+     {
+      "en": "rose",
+      "tk": "gül"
+     },
+     {
+      "en": "star",
+      "tk": "ýyldyz"
+     },
+     {
+      "en": "friend",
+      "tk": "dost"
+     },
+     {
+      "en": "heart",
+      "tk": "ýürek"
+     }
+    ],
+    "ask": [
+     "Şazada näme üçin planetasyndan ugraýar?",
+     "Tulki dostluk barada nämäni aýdýar?",
+     "Kitapdaky «uly adamlar» nähili suratlandyrylýar?"
+    ],
+    "pdf": "books/the-little-prince.pdf",
+    "pages": 2
+   }
+  },
+  {
+   "title": "Harry Potter",
+   "author": "J.K. Rowling",
+   "level": "Elementary",
+   "cover": "Harry Potter",
+   "motif": "bolt",
+   "info": {
+    "lead": "Jady mekdebine çagrylan oglanyň dostlugy we batyrlygy barada hekaýa.",
+    "summary": [
+     "On bir ýaşly Harri Potter özüniň jadygöýdigini we Hudoglyň jady mekdebinde okamalydygyny bilýär. Mekdepde ol Ron we Hermiona bilen dostlaşýar.",
+     "Üç dost bilelikde mekdebiň öňki taryhy baradaky syrlary açýar we kyn synaglara duş gelýär. Kitap dostluk, batyrlyk we dogry saýlaw etmek barada gürrüň berýär."
+    ],
+    "points": [
+     "Harri jady mekdebine çagrylýar",
+     "Ron we Hermiona bilen dostlugyň ösmegi",
+     "Mekdepdäki syr we howply synaglar",
+     "Batyrlyk we dogry saýlaw temasasy"
+    ],
+    "castLabel": "Baş gahrymanlar",
+    "cast": [
+     "Harri Potter — baş gahryman",
+     "Ron Uizli — dosty",
+     "Hermiona Granger — dosty",
+     "Albus Dambldor — mekdebiň müdiri"
+    ],
+    "words": [
+     {
+      "en": "wizard",
+      "tk": "jadygöý"
+     },
+     {
+      "en": "friend",
+      "tk": "dost"
+     },
+     {
+      "en": "school",
+      "tk": "mekdep"
+     },
+     {
+      "en": "courage",
+      "tk": "batyrlyk"
+     },
+     {
+      "en": "secret",
+      "tk": "syr"
+     }
+    ],
+    "ask": [
+     "Harri mekdepde kimler bilen dostlaşýar?",
+     "Üç dost haýsy syry açýar?",
+     "Batyrlyk kitapda nähili görkezilýär?"
+    ],
+    "pdf": "books/harry-potter.pdf",
+    "pages": 2
+   }
+  },
+  {
+   "title": "Animal World",
+   "author": "DK",
+   "level": "Elementary",
+   "cover": "Animal World",
+   "motif": "leaf",
+   "info": {
+    "lead": "Dünýäniň haýwanlary barada suratly we düşnükli gollanma.",
+    "summary": [
+     "Kitap haýwanat dünýäsini toparlara bölüp düşündirýär: süýdemdirijiler, guşlar, balyklar we mör-möjekler. Her topar barada ýaşaýyş ýeri, iýmiti we gyzykly aýratynlyklary ýazylan.",
+     "Suratlar we gysga düşündirişler okuwçylara haýwanlaryň adyny iňlis dilinde öwrenmäge we olaryň tebigatdaky ornuny düşünmäge kömek edýär."
+    ],
+    "points": [
+     "Haýwanat dünýäsiniň esasy toparlary",
+     "Ýaşaýyş ýerleri we tebigata uýgunlaşma",
+     "Iňlis dilinde haýwan atlary we düşünjeler",
+     "Suratly we faktlara esaslanan maglumat"
+    ],
+    "castLabel": "Esasy temalar",
+    "cast": [
+     "Süýdemdirijiler",
+     "Guşlar",
+     "Suw haýwanlary",
+     "Mör-möjekler"
+    ],
+    "words": [
+     {
+      "en": "habitat",
+      "tk": "ýaşaýyş ýeri"
+     },
+     {
+      "en": "mammal",
+      "tk": "süýdemdiriji"
+     },
+     {
+      "en": "bird",
+      "tk": "guş"
+     },
+     {
+      "en": "species",
+      "tk": "görnüş"
+     },
+     {
+      "en": "prey",
+      "tk": "ýyrtyjynyň iýmiti"
+     }
+    ],
+    "ask": [
+     "Haýwanlaryň haýsy toparlary bar?",
+     "Ýaşaýyş ýerleri haýwanlaryň görnüşine nähili täsir edýär?",
+     "Tebigatda iýmit zynjyry nähili işleýär?"
+    ],
+    "pdf": "books/animal-world.pdf",
+    "pages": 2
+   }
+  },
+  {
+   "title": "Science Today",
+   "author": "National Geographic",
+   "level": "Elementary",
+   "cover": "Science Today",
+   "motif": "globe",
+   "info": {
+    "lead": "Häzirki zaman ylmynyň täzelikleri barada gysga makalalar.",
+    "summary": [
+     "Kitap energiýa, tehnologiýa, howa we adam saglygy ýaly möhüm temalary suratlar bilen beýan edýär. Her makala ylmyň gündelik durmuşymyzdaky ornuny görkezýär.",
+     "Okuwçy täze sözleri we düşünjeleri iňlis dilinde öwrenýär, şeýle hem ylmy soraglara jogap gözlemegi endik edýär."
+    ],
+    "points": [
+     "Ylmyň gündelik durmuşdaky orny",
+     "Energiýa, tehnologiýa we saglyk temalary",
+     "Faktlara esaslanan gysga makalalar",
+     "Täze iňlis sözleri we düşünjeler"
+    ],
+    "castLabel": "Esasy temalar",
+    "cast": [
+     "Energiýa",
+     "Tehnologiýa",
+     "Howa we klimat",
+     "Adam saglygy"
+    ],
+    "words": [
+     {
+      "en": "science",
+      "tk": "ylm"
+     },
+     {
+      "en": "energy",
+      "tk": "energiýa"
+     },
+     {
+      "en": "climate",
+      "tk": "klimat"
+     },
+     {
+      "en": "research",
+      "tk": "gözleg işi"
+     },
+     {
+      "en": "invention",
+      "tk": "oýlap tapma"
+     }
+    ],
+    "ask": [
+     "Ylmyň haýsy pudaklary barada gürrüň berilýär?",
+     "Gündelik durmuşda ylmyň täsiri nähili?",
+     "Makalalaryň haýsysy saňa iň gyzykly göründi?"
+    ],
+    "pdf": "books/science-today.pdf",
+    "pages": 2
+   }
+  },
+  {
+   "title": "The Jungle Book",
+   "author": "Rudyard Kipling",
+   "level": "Pre-Intermediate",
+   "cover": "The Jungle Book",
+   "motif": "stripes",
+   "info": {
+    "lead": "Jeňňelde möjekleriň sürüsinde ulalan oglanyň hekaýasy.",
+    "summary": [
+     "Mowgli atly oglan jeňňelde möjekleriň sürüsinde ulalýar. Ol haýwanlaryň dilini öwrenýär we jeňňeliň kanunyna görä ýaşamagy başarýar.",
+     "Emma ol adamlaryň dünýäsine dolanmaly bolýar. Kitap tebigat, kanun we haýwanlara hormat bilen garamak barada gürrüň berýär."
+    ],
+    "points": [
+     "Mowliniň jeňňelde ulalmagy",
+     "Haýwanlaryň dili we jeňňel kanuny",
+     "Bagira we Baloo bilen dostlugy",
+     "Adamlar bilen haýwanlar dünýäsiniň tapawudy"
+    ],
+    "castLabel": "Baş gahrymanlar",
+    "cast": [
+     "Mowgli — jeňňelde ulalan oglan",
+     "Bagira — gara bar",
+     "Baloo — aýy",
+     "Şer-Han — gullukçy gaplaň"
+    ],
+    "words": [
+     {
+      "en": "jungle",
+      "tk": "jeňňel"
+     },
+     {
+      "en": "wolf",
+      "tk": "möjek"
+     },
+     {
+      "en": "law",
+      "tk": "kanun"
+     },
+     {
+      "en": "pack",
+      "tk": "süri"
+     },
+     {
+      "en": "respect",
+      "tk": "hormat"
+     }
+    ],
+    "ask": [
+     "Mowgli jeňňelde nähili ýaşaýar?",
+     "Bagira we Baloo oňa nähili kömek edýär?",
+     "Jeňňeliň kanuny nämäni talap edýär?"
+    ],
+    "pdf": "books/the-jungle-book.pdf",
+    "pages": 2
+   }
+  },
+  {
+   "title": "Charlie and the Chocolate Factory",
+   "author": "Roald Dahl",
+   "level": "Pre-Intermediate",
+   "cover": "Charlie & Chocolate",
+   "motif": "bar",
+   "info": {
+    "lead": "Şokolad fabrikasyna çakylyk alan bäş çaga barada hekaýa.",
+    "summary": [
+     "Garry Willy Wonka öz fabrikasyny bäş çaga açyp görkezmäge çagyrýar. Fabrika özüne mahsus otaglar, geň maşynlar we süýjüler bilen doldur.",
+     "Çagalar gyzyklanma we açgözlülik bilen synaglara girýärler, ýöne diňe biri dogry ýoly saýlaýar. Kitap terbiye, maşgala we dogry bolmak barada."
+    ],
+    "points": [
+     "Bäş çaganyň fabrikadaky syýahaty",
+     "Wonka we onuň geň otaglary",
+     "Açgözlüligiň netijeleri",
+     "Çarliniň maşgalasyna bolan söýgüsi"
+    ],
+    "castLabel": "Baş gahrymanlar",
+    "cast": [
+     "Çarli Baket — garyp oglan",
+     "Willy Wonka — fabrihanyň hojaýyny",
+     "Jo aga — Çarliniň ekleýjisi",
+     "Augustus Gloop — iň köp iýýän çaga"
+    ],
+    "words": [
+     {
+      "en": "factory",
+      "tk": "fabrika"
+     },
+     {
+      "en": "ticket",
+      "tk": "bilet"
+     },
+     {
+      "en": "greedy",
+      "tk": "açgözlü"
+     },
+     {
+      "en": "candy",
+      "tk": "süýji"
+     },
+     {
+      "en": "family",
+      "tk": "maşgala"
+     }
+    ],
+    "ask": [
+     "Näme üçin Çarli fabrikada saýlanýar?",
+     "Beýleki çagalara näme boldy?",
+     "Kitap nähili terbiýe sapagyny berýär?"
+    ],
+    "pdf": "books/charlie-and-the-chocolate-factory.pdf",
+    "pages": 2
+   }
+  },
+  {
+   "title": "Ocean Life",
+   "author": "DK",
+   "level": "Pre-Intermediate",
+   "cover": "Ocean Life",
+   "motif": "dolphin",
+   "info": {
+    "lead": "Okeanlaryň gyzmagyndan äpet deňiz jandarlaryna çenli suratly gollanma.",
+    "summary": [
+     "Kitap okeanyň gyzmagyndan başlap, deňiz düýbündäki bagyr geçelgelerine çenli suwasty dünýäni suratlar bilen açýar. Akulalar, kitler we ownuk deňiz jandarlary aýratyn bölümlerde görkezilýär.",
+     "Okuwçy deňiz gurşawy, hapalanma we tebigaty goramak barada-da gysga maglumat alýar."
+    ],
+    "points": [
+     "Okean gatlaklary we ýagtylyk zolaklary",
+     "Deňiz jandarlarynyň uýgunlaşmalary",
+     "Bagyr rifleri we olaryň howply ýagdaýy",
+     "Deňiz gurşawyny goramak"
+    ],
+    "castLabel": "Esasy temalar",
+    "cast": [
+     "Okean gatlaklary",
+     "Bagyr rifleri",
+     "Äpet deňiz jandarlary",
+     "Deňiz gurşawy"
+    ],
+    "words": [
+     {
+      "en": "ocean",
+      "tk": "okean"
+     },
+     {
+      "en": "shark",
+      "tk": "akula"
+     },
+     {
+      "en": "whale",
+      "tk": "kit"
+     },
+     {
+      "en": "reef",
+      "tk": "rif"
+     },
+     {
+      "en": "pollution",
+      "tk": "hapalanma"
+     }
+    ],
+    "ask": [
+     "Okeanyň haýsy gatlaklary bar?",
+     "Deňiz jandarlary suwda nähili ýaşaýar?",
+     "Okean nämä üçin hapalanýar?"
+    ],
+    "pdf": "books/ocean-life.pdf",
+    "pages": 2
+   }
+  },
+  {
+   "title": "Space Today",
+   "author": "National Geographic",
+   "level": "Pre-Intermediate",
+   "cover": "Space Today",
+   "motif": "rocket",
+   "info": {
+    "lead": "Planetalar, ýyldyzlar we kosmos gözlegleri barada suratly makalalar.",
+    "summary": [
+     "Kitap Gün ulgamynyň planetalaryny, ýyldyzlaryň döreýşini we kosmos stansiýalarynda işleýän alymlaryň işini düşündirýär.",
+     "Diagrammalar we suratlar kosmosyň ölçeglerini düşnükli görkezýär, okuwçylar bolsa täze sözleri iňlis dilinde öwrenýär."
+    ],
+    "points": [
+     "Gün ulgamynyň planetalary",
+     "Ýyldyzlar we galaktikalar",
+     "Kosmos stansiýalary we gözlegler",
+     "Kosmosa uçuş tehnologiýasy"
+    ],
+    "castLabel": "Esasy temalar",
+    "cast": [
+     "Gün ulgamy",
+     "Ýyldyzlar we galaktikalar",
+     "Kosmos gözlegleri",
+     "Teleskoplar"
+    ],
+    "words": [
+     {
+      "en": "planet",
+      "tk": "planeta"
+     },
+     {
+      "en": "star",
+      "tk": "ýyldyz"
+     },
+     {
+      "en": "space",
+      "tk": "kosmos"
+     },
+     {
+      "en": "telescope",
+      "tk": "teleskop"
+     },
+     {
+      "en": "orbit",
+      "tk": "orbita"
+     }
+    ],
+    "ask": [
+     "Gün ulgamynda näçe planeta bar?",
+     "Kosmos gözlegleri nämä üçin gerek?",
+     "Teleskoplar nähili işleýär?"
+    ],
+    "pdf": "books/space-today.pdf",
+    "pages": 2
+   }
+  },
+  {
+   "title": "The Old Man and the Sea",
+   "author": "Ernest Hemingway",
+   "level": "Intermediate",
+   "cover": "The Old Man and the Sea",
+   "motif": "fish",
+   "info": {
+    "lead": "Uzak okeanda äpet balyk bilen göreşýän garry balykçynyň hekaýasy.",
+    "summary": [
+     "Santiago atly garry balykçy deňze çykýar we äpet bir balyk bilen uzak göreşe girýär. Ol birnäçe gün süýän söweşde sabyr we dözüm görkezýär.",
+     "Kitap güýç, merdemlik we ynsanyň özi bilen göreşi barada gürrüň berýär. Gyzykly tarapy, waka diňe bir kiçijik gaýykda bolup geçýär."
+    ],
+    "points": [
+     "Garry balykçynyň deňizdäki göreşi",
+     "Manolin bilen arasyndaky dostluk",
+     "Sabyr we dözümli bolmak",
+     "Ýeňişiň we ýeňlişiň manysy"
+    ],
+    "castLabel": "Baş gahrymanlar",
+    "cast": [
+     "Santiago — garry balykçy",
+     "Manolin — oňa kömek edýän oglan",
+     "Äpet balyk — Santiagonyň duş gelen güýji"
+    ],
+    "words": [
+     {
+      "en": "sea",
+      "tk": "deňiz"
+     },
+     {
+      "en": "fish",
+      "tk": "balyk"
+     },
+     {
+      "en": "patience",
+      "tk": "sabyr"
+     },
+     {
+      "en": "strength",
+      "tk": "güýç"
+     },
+     {
+      "en": "respect",
+      "tk": "hormat"
+     }
+    ],
+    "ask": [
+     "Santiago näme üçin deňze ýeke çykýar?",
+     "Balyk bilen göreş nämäni aňladýar?",
+     "Manolin oňa nähili täsir edýär?"
+    ],
+    "pdf": "books/the-old-man-and-the-sea.pdf",
+    "pages": 2
+   }
+  },
+  {
+   "title": "Pride and Prejudice",
+   "author": "Jane Austen",
+   "level": "Intermediate",
+   "cover": "Pride & Prejudice",
+   "motif": "rose",
+   "info": {
+    "lead": "Elizabet Bennet bilen Mr. Darçiniň gatnaşyklary barada roman.",
+    "summary": [
+     "Elizabet Bennet we Mr. Darçi ilki biri-birini düşünmeýär: olar bir-birini ulumsyz we guýçly hasaplaýar. Wagtyň geçmegi bilen olar öz garaýyşlarynyň nädogrudygyny görýär.",
+     "Kitap 19-njy asyryň iňlis jemgyýetindäki maşgala, toý we gyzyň jemgyýetdäki orny meselesini açyp görkezýär."
+    ],
+    "points": [
+     "Elizabet bilen Darçiniň gatnaşyklary",
+     "Ilkinji täsiriň nädogry bolmagy",
+     "Jemgyýetde toý we maşgala meselesi",
+     "Düşünmek we bagyşlamak"
+    ],
+    "castLabel": "Baş gahrymanlar",
+    "cast": [
+     "Elizabet Bennet — baş gahryman",
+     "Mr. Darçi — baý we guýçly adam",
+     "Jane Bennet — Elizabetiň aýal dogany",
+     "Mrs. Bennet — gyzlaryň ejesi"
+    ],
+    "words": [
+     {
+      "en": "pride",
+      "tk": "buýsanç"
+     },
+     {
+      "en": "prejudice",
+      "tk": "öňünden çaklama"
+     },
+     {
+      "en": "marriage",
+      "tk": "nika"
+     },
+     {
+      "en": "family",
+      "tk": "maşgala"
+     },
+     {
+      "en": "opinion",
+      "tk": "pikir"
+     }
+    ],
+    "ask": [
+     "Elizabet Darçi barada ilki nämäni pikir edýär?",
+     "Gatnaşyklar nähili üýtgäp başlaýar?",
+     "Kitapda jemgyýetiň täsiri nähili görkezilýär?"
+    ],
+    "pdf": "books/pride-and-prejudice.pdf",
+    "pages": 2
+   }
+  },
+  {
+   "title": "Human Body",
+   "author": "DK",
+   "level": "Intermediate",
+   "cover": "Human Body",
+   "motif": "heart",
+   "info": {
+    "lead": "Adam bedeniniň gurluşy we işleýşi barada suratly düşündiriş.",
+    "summary": [
+     "Kitap süňkleri, myşsalary, gan aýlanyş ulgamyny, nerw ulgamyny we beýnini düşnükli suratlar bilen düşündirýär.",
+     "Her bölümde bedeniň gündelik işleýşi mysallar bilen görkezilýär: dem almak, iýmit siňdirmek, hereket etmek we daş-töwerege jogap bermek."
+    ],
+    "points": [
+     "Süňk we myşsa ulgamy",
+     "Ýürek we gan aýlanyşy",
+     "Beýni we nerw ulgamy",
+     "Iýmit siňdiriş we dem almak"
+    ],
+    "castLabel": "Esasy temalar",
+    "cast": [
+     "Süňk ulgamy",
+     "Myşsalar",
+     "Ýürek we gan",
+     "Beýni we nerwler"
+    ],
+    "words": [
+     {
+      "en": "heart",
+      "tk": "ýürek"
+     },
+     {
+      "en": "brain",
+      "tk": "beýni"
+     },
+     {
+      "en": "muscle",
+      "tk": "myşsa"
+     },
+     {
+      "en": "blood",
+      "tk": "gan"
+     },
+     {
+      "en": "breathing",
+      "tk": "dem almak"
+     }
+    ],
+    "ask": [
+     "Ýürek nähili işleýär?",
+     "Beýni bedene nähili buýruk berýär?",
+     "Iýmit siňdirilişi nähili bolýar?"
+    ],
+    "pdf": "books/human-body.pdf",
+    "pages": 2
+   }
+  },
+  {
+   "title": "Technology Today",
+   "author": "National Geographic",
+   "level": "Intermediate",
+   "cover": "Tech Today",
+   "motif": "robot",
+   "info": {
+    "lead": "Robotlar, emeli intellekt we täze tehnologiýalar barada makalalar.",
+    "summary": [
+     "Kitap robotlaryň, emeli intellektiň, internetiň we arassa energiýanyň häzirki durmuny suratlar bilen beýan edýär.",
+     "Makalalar tehnologiýanyň peýdasyny we çäklendirmelerini deňäp görkezýär, okuwçylara tankydy pikirlenmäge itergi berýär."
+    ],
+    "points": [
+     "Robotlar we önümçilik",
+     "Emeli intellekt we onuň çäkleri",
+     "Internet we maglumat howpsuzlygy",
+     "Arassa energiýa çeşmeleri"
+    ],
+    "castLabel": "Esasy temalar",
+    "cast": [
+     "Robotlar",
+     "Emeli intellekt",
+     "Maglumat howpsuzlygy",
+     "Arassa energiýa"
+    ],
+    "words": [
+     {
+      "en": "robot",
+      "tk": "robot"
+     },
+     {
+      "en": "intelligence",
+      "tk": "intellekt"
+     },
+     {
+      "en": "security",
+      "tk": "howpsuzlyk"
+     },
+     {
+      "en": "energy",
+      "tk": "energiýa"
+     },
+     {
+      "en": "machine",
+      "tk": "maşyn"
+     }
+    ],
+    "ask": [
+     "Robotlar haýsy işlerde ulanylýar?",
+     "Emeli intellektiň haýsy çäkleri bar?",
+     "Maglumat howpsuzlygy nämä üçin möhüm?"
+    ],
+    "pdf": "books/technology-today.pdf",
+    "pages": 2
+   }
+  },
+  {
+   "title": "1984",
+   "author": "George Orwell",
+   "level": "Advanced",
+   "cover": "1984",
+   "motif": "eye",
+   "info": {
+    "lead": "Gözegçilik astyndaky jemgyýetde hakykaty gözlemek barada roman.",
+    "summary": [
+     "Winston Smit Ulular diýilýän ulgamyň işgäri, ýöne ol geçmişiň we hakykatyň nähili üýtgedilýändigini görýär. Ol öz pikirlerini gizläp ýazmaga başlaýar.",
+     "Kitap azatlyk, dil, ýat we gözegçilik barada gürrüň edýär we her bir adamyň pikirini goramagyň ähmiýetini görkezýär."
+    ],
+    "points": [
+     "Ulular ulgamynyň gözegçiligi",
+     "Hakykatyň üýtgedilmegi we dil",
+     "Winstonyň gizlin ýazgylary",
+     "Azatlyk we şahsy pikiriň manysy"
+    ],
+    "castLabel": "Baş gahrymanlar",
+    "cast": [
+     "Winston Smit — ulgamyň işgäri",
+     "Juliýa — Winstonyň tanşy",
+     "O'Briýen — partiýanyň işgäri",
+     "Ulular — ulgam we onuň gözegçiligi"
+    ],
+    "words": [
+     {
+      "en": "freedom",
+      "tk": "azatlyk"
+     },
+     {
+      "en": "surveillance",
+      "tk": "gözegçilik"
+     },
+     {
+      "en": "truth",
+      "tk": "hakykat"
+     },
+     {
+      "en": "memory",
+      "tk": "ýat"
+     },
+     {
+      "en": "thought",
+      "tk": "pikir"
+     }
+    ],
+    "ask": [
+     "Ulular nähili gözegçilik edýär?",
+     "Winston näme üçin ýazgy ýazýar?",
+     "Dil bilen pikir nähili baglanyşykly?"
+    ],
+    "pdf": "books/1984.pdf",
+    "pages": 2
+   }
+  },
+  {
+   "title": "Hamlet",
+   "author": "William Shakespeare",
+   "level": "Advanced",
+   "cover": "Hamlet",
+   "motif": "crown",
+   "info": {
+    "lead": "Ar almak isleýän Daniýa şazadasynyň hekaýasy.",
+    "summary": [
+     "Daniýa şazadasy Hamlet atasynyň ölümi barada hakykaty bilýär we ondan ar almak hakda oýlanýar. Ol dogry pursaty garaşýar, ýöne her ädim täze şübhe getirýär.",
+     "Kitap ar, ynam, ýalan we karar bermek barada gürrüň edýär; okuwçy üçin dil taýdan hem baý çeşme."
+    ],
+    "points": [
+     "Hamletiň şübhesi we oýlanyşygy",
+     "Klawdi bilen garşylyk",
+     "Ofeliýanyň ykbaly",
+     "Ar we dogry karar meselesi"
+    ],
+    "castLabel": "Baş gahrymanlar",
+    "cast": [
+     "Hamlet — Daniýa şazadasy",
+     "Klawdi — atasynyň dogany",
+     "Ofeliýa — Hamletiň söýgülisi",
+     "Gertruda — şazadanyň ejesi"
+    ],
+    "words": [
+     {
+      "en": "revenge",
+      "tk": "ar almak"
+     },
+     {
+      "en": "doubt",
+      "tk": "şübhe"
+     },
+     {
+      "en": "truth",
+      "tk": "hakykat"
+     },
+     {
+      "en": "guilt",
+      "tk": "günä"
+     },
+     {
+      "en": "decision",
+      "tk": "karar"
+     }
+    ],
+    "ask": [
+     "Hamlet näme üçin dogry pursaty garaşýar?",
+     "Ofeliýanyň ykbaly nähili bolýar?",
+     "Kitapda ar almak dogrymy?"
+    ],
+    "pdf": "books/hamlet.pdf",
+    "pages": 2
+   }
+  },
+  {
+   "title": "Ancient Civilizations",
+   "author": "DK",
+   "level": "Advanced",
+   "cover": "Ancient Worlds",
+   "motif": "urn",
+   "info": {
+    "lead": "Gadymy Müsür, Mesopotamiýa we beýleki irki siwilizasiýalar.",
+    "summary": [
+     "Kitap piramidalary, ýazuw ulgamyny we gadymy şäherleriň gurluşyny suratlar bilen düşündirýär. Müsür, Mesopotamiýa, Hindi derýasynyň we Hytaýyň irki siwilizasiýalary aýratyn bölümlerde görkezilýär.",
+     "Okuwçy gadymy tehnologiýalaryň, söwdanyň we dini ynançlaryň nähili dörändigini öwrenýär."
+    ],
+    "points": [
+     "Nilus we Mesopotamiýa siwilizasiýalary",
+     "Piramidalar we ybadathanalar",
+     "Ýazuw ulgamynyň döreýşi",
+     "Söwda we şäherleriň ösmegi"
+    ],
+    "castLabel": "Esasy temalar",
+    "cast": [
+     "Gadymy Müsür",
+     "Mesopotamiýa",
+     "Hindi derýasy siwilizasiýasy",
+     "Gadymy Hytaý"
+    ],
+    "words": [
+     {
+      "en": "ancient",
+      "tk": "gadymy"
+     },
+     {
+      "en": "civilization",
+      "tk": "siwilizasiýa"
+     },
+     {
+      "en": "pyramid",
+      "tk": "piramida"
+     },
+     {
+      "en": "trade",
+      "tk": "söwda"
+     },
+     {
+      "en": "writing",
+      "tk": "ýazuw"
+     }
+    ],
+    "ask": [
+     "Iň irki siwilizasiýalar nirelerde döräpdir?",
+     "Piramidalar nämä üçin gurlupdyr?",
+     "Ýazuw ulgamynyň ösmegi nämäni üýtgetdi?"
+    ],
+    "pdf": "books/ancient-civilizations.pdf",
+    "pages": 2
+   }
+  },
+  {
+   "title": "Universe Today",
+   "author": "National Geographic",
+   "level": "Advanced",
+   "cover": "Universe Today",
+   "motif": "telescope",
+   "info": {
+    "lead": "Älemiň gurluşy, galaktikalar we kosmos gözlegleri.",
+    "summary": [
+     "Kitap älemiň gurluşyny, galaktikalary, ýyldyzlaryň ömrüni we gara deşikleriň tebigatyny düşündirýär.",
+     "Teleskoplaryň beren maglumatlary we geljekdäki kosmos missiýalary barada gysga makalalar hem bar."
+    ],
+    "points": [
+     "Älemiň giňelmegi we gurluşy",
+     "Galaktikalar we ýyldyzlar",
+     "Gara deşikler",
+     "Teleskoplar we geljekdäki missiýalar"
+    ],
+    "castLabel": "Esasy temalar",
+    "cast": [
+     "Älemiň gurluşy",
+     "Galaktikalar",
+     "Gara deşikler",
+     "Teleskoplar"
+    ],
+    "words": [
+     {
+      "en": "universe",
+      "tk": "älem"
+     },
+     {
+      "en": "galaxy",
+      "tk": "galaktika"
+     },
+     {
+      "en": "black hole",
+      "tk": "gara deşik"
+     },
+     {
+      "en": "telescope",
+      "tk": "teleskop"
+     },
+     {
+      "en": "expansion",
+      "tk": "giňelmek"
+     }
+    ],
+    "ask": [
+     "Älem nähili gurluşly?",
+     "Gara deşik nähili döreýär?",
+     "Teleskoplaryň kömegi bilen nämäni bildik?"
+    ],
+    "pdf": "books/universe-today.pdf",
+    "pages": 2
+   }
+  }
+ ],
+ "games": [
+  {
+   "name": "Hafiza oýny",
+   "play": "memory",
+   "svg": "<rect x=\"5\" y=\"8\" width=\"14\" height=\"18\" rx=\"3\"/><rect x=\"13\" y=\"6\" width=\"14\" height=\"18\" rx=\"3\"/>"
+  },
+  {
+   "name": "Sudoku",
+   "play": null,
+   "svg": "<rect x=\"4\" y=\"4\" width=\"24\" height=\"24\" rx=\"4\"/><path d=\"M12 4v24M20 4v24M4 12h24M4 20h24\"/>"
+  },
+  {
+   "name": "Rubik Küp",
+   "play": null,
+   "svg": "<path d=\"M16 4l10 6v12l-10 6-10-6V10z\"/><path d=\"M16 4v12M6 10l10 6 10-6M16 16v12\"/>"
+  },
+  {
+   "name": "Satranç",
+   "play": null,
+   "svg": "<path d=\"M11 26h10M12 22h8l-1-4h-6z\"/><path d=\"M13 18c-1-4 1-6 3-6s4 2 3 6\"/><circle cx=\"16\" cy=\"8\" r=\"3\"/>"
+  },
+  {
+   "name": "Mental Arifmetik",
+   "play": "math",
+   "svg": "<rect x=\"6\" y=\"5\" width=\"20\" height=\"22\" rx=\"4\"/><path d=\"M11 11h10M11 16h4M19 16h2M11 21h10\"/>"
+  },
+  {
+   "name": "Puzzle",
+   "play": null,
+   "svg": "<path d=\"M6 10h6V6a2 2 0 1 1 4 0v4h6v6h-4a2 2 0 1 0 0 4h4v6H6z\"/>"
+  }
+ ],
+ "rooms": [
+  {
+   "name": "Elementary Group",
+   "members": 134
+  },
+  {
+   "name": "English Lovers",
+   "members": 98
+  },
+  {
+   "name": "Math Champions",
+   "members": 67
+  },
+  {
+   "name": "General Chat",
+   "members": 203
+  }
+ ]
+}

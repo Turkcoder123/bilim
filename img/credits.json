@@ -1,0 +1,48 @@
+{
+ "note": "Credits for the photographs in this folder: photos.mjs credits prints the footer block for the ones the pages use.",
+ "photos": [
+  {
+   "file": "photo-d183.jpg",
+   "files": [
+    "photo-d183-500.jpg",
+    "photo-d183-960.jpg",
+    "photo-d183.jpg"
+   ],
+   "id": "d183",
+   "alt": "Open blank notebook with a ribbon marker and a pencil lying across the pages on a dark wooden table",
+   "by": "Jan Kahánek",
+   "licence": "CC0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "page": "https://commons.wikimedia.org/wiki/File:Tabel_day_1_(Unsplash).jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-24.jpg",
+   "files": [
+    "photo-24-500.jpg",
+    "photo-24-960.jpg",
+    "photo-24.jpg"
+   ],
+   "id": "24",
+   "alt": "Open book lying on a wooden table in soft light",
+   "by": "Alejandro Escamilla",
+   "licence": "Unsplash License",
+   "licenceUrl": "https://unsplash.com/license",
+   "page": "https://unsplash.com/photos/cZhUxIQjILg",
+   "source": "Unsplash"
+  },
+  {
+   "file": "photo-m61682828-1200.webp",
+   "files": [
+    "photo-m61682828-1200.webp"
+   ],
+   "id": "m61682828",
+   "alt": "White dining corner with a round table, black chairs and wall shelves",
+   "by": "Breather",
+   "licence": "CC0 1.0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "page": "https://commons.wikimedia.org/wiki/File:Minimal_creative_interior_(Unsplash).jpg",
+   "source": "Wikimedia Commons"
+  }
+ ]
+}

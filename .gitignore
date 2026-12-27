@@ -15,6 +15,14 @@ owner.local.json
 # Ulanyjylaryň ýüklän faýllary
 uploads/
 
+# Daşky gurşaw sazlamalary (nusga: .env.example) — hakyky parollar git-e girmez
+.env
+.env.*
+!.env.example
+
+# Synag işleýiş loglary
+tests/_run.log
+
 # Gurallaryň kömekçi bukjalary
 .agents/
 skills-lock.json

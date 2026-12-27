@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  python:
+    name: Python — sintaksis + synaglar
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Baglylyklar (bar bolsa)
+        run: |
+          if grep -qEv '^\s*(#|$)' requirements.txt; then
+            python -m pip install -r requirements.txt
+          else
+            echo "goşmaça baglylyk ýok (diňe standart kitaphana)"
+          fi
+      - name: Sintaksis barlagy (compileall)
+        run: python -m compileall -q server.py app tests tools
+      - name: Synaglar (wagtlaýyn DB, hakyky bilim.db däl)
+        run: python -m unittest discover -s tests -p 'test_*.py' -v
+        env:
+          BILIM_ENV: development
+
+  frontend:
+    name: JavaScript — sintaksis + dizaýn barlagy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: JS sintaksis barlagy
+        run: |
+          for f in app.js courses.js books.js qr.js sw.js tools/*.mjs; do
+            node --check "$f"
+          done
+      - name: Dizaýn barlagy (üýtgedilmeýän bar)
+        run: node tools/check_designs.mjs

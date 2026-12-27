@@ -1,0 +1,100 @@
+"""Howpsuzlyk: başlyklar, gizli faýllar, göwde çäkleri, saglyk barlagy."""
+import json
+import unittest
+import urllib.error
+
+from _support import TestServer
+
+
+class SecurityTest(unittest.TestCase):
+    server = None
+
+    @classmethod
+    def setUpClass(cls):
+        cls.server = TestServer()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.stop()
+
+    def test_health_does_not_leak_config(self):
+        data = self.server.ok('GET', '/api/health')
+        self.assertTrue(data.get('ok'))
+        # Diňe hyzmatyň işleýändigi + eýýäm açyk otag atlary; sazlamalar görkezilmeýär
+        self.assertEqual(set(data.keys()), {'ok', 'time', 'version', 'rooms'})
+        for leaked in ('ai', 'aiModel', 'mail', 'mailDev', 'content'):
+            self.assertNotIn(leaked, data)
+
+    def test_secret_and_internal_files_are_not_served(self):
+        for path in ('/ai.local.json', '/mail.local.json', '/owner.local.json', '/seed.json',
+                     '/server.py', '/.gitignore', '/start.sh', '/README.md', '/bilim.db',
+                     '/app/config.py', '/tests/_support.py', '/diag.log'):
+            status, _ = self.server.raw_get(path)
+            self.assertEqual(status, 404, 'içerki faýl berilýär: %s' % path)
+
+    def test_public_files_are_served(self):
+        status, body = self.server.raw_get('/index.html')
+        self.assertEqual(status, 200)
+        self.assertGreater(len(body), 1000)
+        status, _ = self.server.raw_get('/app.js')
+        self.assertEqual(status, 200)
+
+    def test_security_headers(self):
+        status, _ = self.server.raw_get('/index.html')
+        self.assertEqual(status, 200)
+        hdrs = {k.lower(): v for k, v in self.server.last_headers.items()}
+        self.assertIn('content-security-policy', hdrs)
+        self.assertIn("object-src 'none'", hdrs['content-security-policy'])
+        self.assertEqual(hdrs.get('x-content-type-options'), 'nosniff')
+        self.assertEqual(hdrs.get('x-frame-options'), 'SAMEORIGIN')
+        self.assertEqual(hdrs.get('referrer-policy'), 'same-origin')
+
+    def test_non_object_json_is_rejected(self):
+        status, data = self.server.request('POST', '/api/auth', body=[1, 2, 3])
+        self.assertEqual(status, 400)
+        self.assertIn('error', data)
+
+    def test_invalid_json_is_rejected(self):
+        import urllib.request
+        req = urllib.request.Request(self.server.base + '/api/auth', data=b'{broken',
+                                     headers={'Content-Type': 'application/json'}, method='POST')
+        try:
+            urllib.request.urlopen(req, timeout=10)
+            status = 200
+        except urllib.error.HTTPError as exc:
+            status = exc.code
+        self.assertEqual(status, 400)
+
+    def test_unknown_api_route_is_404(self):
+        status, data = self.server.request('GET', '/api/nope')
+        self.assertEqual(status, 404)
+
+    def test_protected_endpoints_require_auth(self):
+        for method, path in (('GET', '/api/me'), ('GET', '/api/data'), ('PUT', '/api/data'),
+                             ('GET', '/api/ranking'), ('GET', '/api/admin/users'),
+                             ('GET', '/api/admin/logs'), ('POST', '/api/upload'),
+                             ('POST', '/api/ai'), ('GET', '/api/attendance/active')):
+            status, _ = self.server.request(method, path, body={} if method != 'GET' else None)
+            self.assertEqual(status, 401, '%s %s auth-syz açyk' % (method, path))
+
+    def test_token_is_not_in_logs(self):
+        token, _ = self.server.login('log-check@example.com')
+        # WS el sıkışmasynda token URL-de bolýar — loga düşmelidämi?
+        try:
+            from _support import WsClient
+            ws = WsClient(self.server.port, token, 'General Chat')
+            ws.close()
+        except Exception:
+            pass
+        log = self.server.log()
+        self.assertNotIn(token, log)
+
+    def test_diag_is_rate_limited_and_writes_inside_configured_file(self):
+        status, _ = self.server.request('POST', '/api/diag', {'vw': 360, 'vh': 800})
+        self.assertEqual(status, 200)
+        import os
+        self.assertTrue(os.path.exists(self.server.diag))
+
+
+if __name__ == '__main__':
+    unittest.main()

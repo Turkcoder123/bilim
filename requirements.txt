@@ -1,0 +1,6 @@
+# BILIM Education Center — Python bağımlılyklar
+#
+# Serwer we synaglar DIŇE Pythonyň standart kitaphanasyny ulanýar (>= 3.9):
+#   http.server, sqlite3, hashlib, hmac, secrets, smtplib, urllib, unittest ...
+# Şonuň üçin bu faýl boş (üçünji tarap paket gerek däl). Üstüne bir zat
+# goşsaňyz, bu ýere ýazyň we CI-da `pip install -r requirements.txt` işleýär.

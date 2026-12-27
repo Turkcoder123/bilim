@@ -633,3 +633,21 @@ Sunucu tarafı komutlar: `systemctl status bilim nginx` · `journalctl -u bilim 
 - Testler `~/inspect/domtest/` içinde: `smoke.js` (330), `api-test.py` (118), `audit-test.py` (66), `perm-att-log-test.py` (82), `panel-att-live-test.mjs` (37), `routing-test.mjs` (30), `ws-test.mjs` (13), `client-server-test.mjs` (27), `chat-types-test.mjs` (17), `ai-test.mjs` (6), `att-exam-test.mjs` (16), `pwa-test.mjs` (61), `qr-test.cjs` (22) — jemi **825 kontrol**; serwer taraplaýyn testler `BILIM_MAIL_DEV=1 BILIM_OWNER_EMAIL=owner@bilim.tm python3 server.py 1234` bilen işledilýär (giriş kapısy, izinler/ortak erişim, canly ýoklama sessiýasy, hereket loglary, gatnaşyk/ýoklama, synag kody, ýönetim roly, kurs/kitap/wideo/AI/çat/karta/oýun/çäre, tema, figür we fotoğraf kontrolleri)
 - Kontrast: 20 çiftin tamamı ölçüldü (en düşük 6.92) — `DESIGN.md`
 - 1234 portunu kullanan başka bir proje (`~/pusula`) varsa aynı anda yalnızca biri çalışabilir
+
+## Howpsuzlyk, synaglar we işleýiş (versiýa 1.1.0)
+
+- **Audit:** `docs/CODEBASE_AUDIT.md` — 19 kesgitlenen ýetmezçilik (F1–F19) setir salgylary bilen
+- **Işleriň hasabaty:** `docs/IMPLEMENTATION_REPORT.md` (tapgyr boýunça: amal, synag, galan risk)
+- **Gurnama / sazlama / backup / HTTPS / loglar:** `docs/DEPLOYMENT.md`
+- **Awtomatik synaglar (87):** `python3 -m unittest discover -s tests -p 'test_*.py'` — wagtlaýyn DB-de
+  işleýär, hakyky `bilim.db`-ä degmeýär (`BILIM_DB`, `BILIM_UPLOAD_DIR`, `BILIM_DIAG_LOG`)
+- **CI:** `.github/workflows/ci.yml` — `compileall` + `unittest` + `node --check` + `node tools/check_designs.mjs`
+- **Sazlamalar:** `.env.example`; `BILIM_ENV=production` bolanda SMTP we owner e-poçtasy hökmany
+  (`check_config()`), ýetmese serwer başlamaýar
+- **Parol:** täze hasaplar üçin iň az 8 nyşan; hash formaty `pbkdf2_sha256$<iterasiýa>$<hex>`
+  (köne hash-lar awtomatik täzelenýär); sessiýa möhleti `BILIM_SESSION_DAYS` (30 gün)
+- **Çäklendiriji:** SQLite esasyly (`rate_limits` tablisasy) — giriş, kod, access code, AI, ýükleme,
+  synag, çat; nginx arkasynda `BILIM_TRUST_PROXY=1` goýuň
+- **Möhüm üýtgeşmeler:** täze hasaplarda 8+ nyşanly parol; möhleti geçen synag sessiýasy tamamlanmaýar;
+  `/api/data` arkaly ýazylma diňe barlanan görnüşde goşulýar (pozulmaýar); `/api/health` diňe
+  `ok/time/version/rooms` gaýtarýar; täze `/api/rooms/messages` (taryh sahypalamasy)

@@ -9,6 +9,8 @@ echo "== 1) uygulama 127.0.0.1:1234'e alinir"
 if [ -f /etc/systemd/system/bilim.service ]; then
   sed -i 's|^Environment="BILIM_HOST=.*|Environment="BILIM_HOST=127.0.0.1"|' /etc/systemd/system/bilim.service
   sed -i 's|^Environment="BILIM_PORT=.*|Environment="BILIM_PORT=1234"|' /etc/systemd/system/bilim.service
+  # nginx öňde durýar: müşderiniň IP-si X-Forwarded-For-dan okalýar (çäklendirme dogry işleýär)
+  sed -i 's|^Environment="BILIM_TRUST_PROXY=.*|Environment="BILIM_TRUST_PROXY=1"|' /etc/systemd/system/bilim.service
   systemctl daemon-reload
   systemctl restart bilim
 fi

@@ -1003,7 +1003,7 @@ if (qrLoginBtn) qrLoginBtn.addEventListener('click', qrLoginStart);
    ------------------------------------------------------------ */
 const LOGIN_FIELDS = [
   { id: 'login-mail', err: 'err-login-mail', test: v => (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim()) || /^\d{6,10}$/.test(v.trim())), msg: 'Dogry e-poçta ýa-da ID (2026xxxxxx) ýazyň.' },
-  { id: 'login-pass', err: 'err-login-pass', test: v => v.length >= 4, msg: 'Parol azyndan 4 nyşan bolmaly.' }
+  { id: 'login-pass', err: 'err-login-pass', test: v => v.length >= 4, msg: 'Parol azyndan 8 nyşan bolmaly (köne hasaplarda 4 nyşan hem bolýar).' }
 ];
 
 function setLoginError(field, message) {
@@ -1114,7 +1114,8 @@ if (loginForm) {
           if (errEl) errEl.textContent = msg;
           toast(msg);
         } else if (err.status === 403 || err.status === 400 || err.status === 404) {
-          setLoginError(LOGIN_FIELDS[0], msg);
+          /* Parol syýasaty baradaky hatany parol meýdanynyň ýanynda görkez */
+          setLoginError(/parol/i.test(msg) ? LOGIN_FIELDS[1] : LOGIN_FIELDS[0], msg);
           toast(msg || 'Maglumatlar nädogry');
         } else if (err.status === 502) {
           toast(msg || 'Hat iberilmedi');

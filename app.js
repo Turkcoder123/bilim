@@ -36,6 +36,7 @@ const apiState = { mode: 'local', token: localStorage.getItem(K_TOKEN) || '' };
 const remote = {
   user: null, data: null,
   courses: [], events: [], rooms: [],
+  ranking: null,
   summary: { students: 0, teachers: 0, total: 0 }
 };
 let pushTimer = null;
@@ -78,6 +79,7 @@ async function api(path, opts = {}) {
     if (!res.ok) {
       const err = new Error((data && data.error) || ('HTTP ' + res.status));
       err.status = res.status;
+      err.data = data;
       throw err;
     }
     return data || {};
@@ -94,13 +96,43 @@ async function api(path, opts = {}) {
 
 function refreshRemote() { return api('/api/data').then(d => { remote.data = d; }).catch(() => {}); }
 
+let pushBusy = false, pushAgain = false;
+
 function schedulePush() {
   if (apiState.mode !== 'server' || !remote.user) return;
   if (pushTimer) clearTimeout(pushTimer);
-  pushTimer = setTimeout(() => {
-    pushTimer = null;
-    api('/api/data', { method: 'PUT', body: getData() }).catch(() => {});
-  }, 400);
+  pushTimer = setTimeout(pushNow, 400);
+}
+
+function pushNow() {
+  pushTimer = null;
+  if (apiState.mode !== 'server' || !remote.user) return;
+  if (pushBusy) { pushAgain = true; return; }     // öňki sorag gutarýança garaşýarys
+  pushBusy = true;
+  const body = getData();
+  const rev = remote.data ? remote.data.rev : undefined;
+  api('/api/data', { method: 'PUT', body: Object.assign({}, body, { rev }) })
+    .then(res => {
+      if (!remote.data || !res) return;
+      if (typeof res.rev === 'number') remote.data.rev = res.rev;
+      if (typeof res.xp === 'number' && res.xp !== remote.data.xp) {
+        remote.data.xp = res.xp;          // XP — diňe serwerden
+        if (typeof renderHome === 'function') renderHome();
+        if (typeof renderAccount === 'function') renderAccount();
+      }
+    })
+    .catch(err => {
+      if (err && err.status === 409 && err.data && err.data.data) {
+        /* Başga enjamda täzelendi — server nusgasy kabul edilýär (maglumat ýitmez) */
+        remote.data = err.data.data;
+        toast('Başga enjamda täzelendi — maglumat täzelendi');
+        if (typeof renderAll === 'function') renderAll();
+      }
+    })
+    .then(() => {
+      pushBusy = false;
+      if (pushAgain) { pushAgain = false; pushNow(); }
+    });
 }
 
 function readJSON(key, fallback) {
@@ -1151,6 +1183,7 @@ async function applyServerSession(res) {
   }
   try { remote.rooms = (await api('/api/rooms')).rooms || []; } catch (e2) { /* yok */ }
   try { remote.summary = await api('/api/users/summary'); } catch (e2) { /* yok */ }
+  try { remote.ranking = await api('/api/ranking'); } catch (e2) { /* yok */ }
   toast((made ? 'Täze hasap döredildi · ' : 'Hoş geldiňiz, ') + res.user.name + ' · ' + roleName(res.user.role));
   /* Täze hasap döredilende: öň baş sahypa däl, hoş geldiňiz ekrany */
   const target = made ? 'welcome' : (pendingView || 'home');
@@ -1307,7 +1340,9 @@ function statsFor(data) {
     doneUnits,
     pct: totalUnits ? Math.round(doneUnits / totalUnits * 100) : 0,
     xp,
-    place: Math.max(1, 12 - Math.floor(xp / 40))
+    place: (apiState.mode === 'server' && remote.ranking && remote.ranking.place)
+      ? remote.ranking.place
+      : Math.max(1, 12 - Math.floor(xp / 40))
   };
 }
 
@@ -2069,6 +2104,13 @@ let EXAMS = [
 ];
 const examById = id => EXAMS.find(e => e.id === id) || null;
 const examBank = exam => (EXAM_BANKS[exam.bank] || []);
+/* Sorag sany: server modunda dogry jogaplar gelmeýär — diňe `questionCount` bolýar */
+const examCount = ex => {
+  if (!ex) return 0;
+  if (typeof ex.questionCount === 'number') return ex.questionCount;
+  if (Array.isArray(ex.questions) && ex.questions.length) return ex.questions.length;
+  return examBank(ex).length;
+};
 const examResults = () => (isLoggedIn() ? (getData().exams || {}) : {});
 
 let quizBank = [];
@@ -2076,6 +2118,8 @@ let quizExamId = '';
 let quizIndex = 0;
 let quizScore = 0;
 let quizLocked = false;
+/* Server modundaky synag sessiýasy: {id, questions, ends, total} */
+let quizAttempt = null;
 
 function renderQuiz() {
   const card = $('#quiz-card');
@@ -2102,38 +2146,67 @@ function renderQuiz() {
   if (bar) raf(() => { bar.style.width = Math.round((quizIndex + 1) / quizBank.length * 100) + '%'; });
 }
 
-function renderQuizResult() {
+async function renderQuizResult() {
   const card = $('#quiz-card');
   if (!card) return;
-  const total = quizBank.length;
-  const gained = quizScore * XP.quizPer;
   const exam = examById(quizExamId);
+  let total = quizBank.length;
+  let score = quizScore;
+  let gained = score * XP.quizPer;
   let best = 0;
-  mutate(d => {
-    d.exams = d.exams || {};
-    const prev = d.exams[quizExamId] || { best: 0, last: 0, plays: 0 };
-    d.exams[quizExamId] = {
-      best: Math.max(prev.best || 0, quizScore), last: quizScore,
-      plays: (prev.plays || 0) + 1, at: Date.now()
-    };
-    d.quiz = d.quiz || { best: 0, last: 0, plays: 0 };
-    d.quiz.plays += 1;
-    d.quiz.last = quizScore;
-    d.quiz.best = Math.max(d.quiz.best || 0, quizScore);
-    d.xp += gained;
-    best = d.exams[quizExamId].best;
-  });
+  let serverMode = false;
 
-  const note = quizScore >= 8
+  if (apiState.mode === 'server' && quizAttempt) {
+    /* Server mody: netije we XP diňe serwerden (dogaplar serwerde barlanýar) */
+    serverMode = true;
+    try {
+      const fin = await api('/api/exams/attempt/' + quizAttempt.id + '/finish', { method: 'POST', body: {} });
+      score = Number(fin.score || 0);
+      total = Number(fin.total || total);
+      gained = Number(fin.xp || 0);
+      best = Number(fin.best || score);
+      if (remote.data) {
+        remote.data.exams = remote.data.exams || {};
+        remote.data.exams[quizExamId] = {
+          best: best, last: score, plays: Number(fin.plays || 1), at: Date.now()
+        };
+        if (typeof fin.xpTotal === 'number') remote.data.xp = fin.xpTotal;
+        remote.data.quiz = remote.data.quiz || { best: 0, last: 0, plays: 0 };
+        remote.data.quiz.plays = (remote.data.quiz.plays || 0) + 1;
+        remote.data.quiz.last = score;
+        remote.data.quiz.best = Math.max(remote.data.quiz.best || 0, score);
+      }
+    } catch (err) {
+      if (k_fb(card)) k_fb(card).textContent = (err && err.message) || '';
+    }
+    quizAttempt = null;
+  } else {
+    mutate(d => {
+      d.exams = d.exams || {};
+      const prev = d.exams[quizExamId] || { best: 0, last: 0, plays: 0 };
+      d.exams[quizExamId] = {
+        best: Math.max(prev.best || 0, score), last: score,
+        plays: (prev.plays || 0) + 1, at: Date.now()
+      };
+      d.quiz = d.quiz || { best: 0, last: 0, plays: 0 };
+      d.quiz.plays += 1;
+      d.quiz.last = score;
+      d.quiz.best = Math.max(d.quiz.best || 0, score);
+      d.xp += gained;
+      best = d.exams[quizExamId].best;
+    });
+  }
+
+  const note = score >= 8
     ? 'Ajaýyp! Siz hakyky bilimdar!'
-    : quizScore >= 5
+    : score >= 5
       ? 'Gowy! Has öňe gitmek üçin ýene synanyşyň.'
       : 'Başlangyç üçin gowy! Täzeden türgenleşiň.';
 
   card.innerHTML = `
     <div class="quiz-result">
       <span class="quiz-progress">Netije · ${esc(exam ? exam.title : 'Synag')}</span>
-      <div class="score">${quizScore} / ${total}</div>
+      <div class="score">${score} / ${total}</div>
       <p>${esc(note)}</p>
       <p>Iň gowy netije: ${best} / ${total} · +${gained} XP</p>
       <div class="form-foot">
@@ -2147,13 +2220,19 @@ function renderQuizResult() {
   if (restart) restart.addEventListener('click', () => {
     quizIndex = 0;
     quizScore = 0;
+    if (serverMode) { quizAttempt = null; gateExam(quizExamId); return; }  // täze synag sessiýasy (kod bilen)
     renderQuiz();
   });
+  if (serverMode && typeof renderHome === 'function') renderHome();
   renderExams();
 }
 
+function k_fb(card) {
+  return card ? card.querySelector('#quiz-feedback') : null;
+}
+
 /* Synag soraglaryndaky basyşlar: jogap saýlamak we indiki sorag */
-document.addEventListener('click', e => {
+document.addEventListener('click', async e => {
   const opt = e.target.closest('#quiz-card .quiz-opt');
   const nextBtn = e.target.closest('#quiz-card #quiz-next');
   if (!opt && !nextBtn) return;
@@ -2165,9 +2244,34 @@ document.addEventListener('click', e => {
     const picked = Number(opt.dataset.index);
     const opts = $$('#quiz-card .quiz-opt');
     opts.forEach(o => o.classList.add('disabled'));
-    opts[item.correct].classList.add('correct');
-
     const fb = $('#quiz-feedback');
+
+    if (apiState.mode === 'server' && quizAttempt) {
+      /* Server mody: jogap serwerde barlanýar (dogry indeks jogapdan soň gelýär) */
+      try {
+        const res = await api('/api/exams/attempt/' + quizAttempt.id + '/answer', {
+          method: 'POST', body: { index: (item.i !== undefined ? item.i : quizIndex), option: picked }
+        });
+        const right = Number(res.correctIndex);
+        if (opts[right]) opts[right].classList.add('correct');
+        if (res.correct) {
+          quizScore++;
+          if (fb) fb.textContent = 'Dogry!';
+        } else {
+          opt.classList.add('wrong');
+          if (fb) fb.textContent = 'Ýalňyş. Dogry jogap: ' + (item.options[right] || '');
+        }
+      } catch (err) {
+        if (fb) fb.textContent = (err && err.message) || 'Jogap iberilmedi';
+        opts.forEach(o => o.classList.remove('disabled'));
+        opt.classList.remove('wrong');
+        quizLocked = false;
+      }
+      return;
+    }
+
+    if (!item.correct && item.correct !== 0) return;
+    opts[item.correct].classList.add('correct');
     if (picked === item.correct) {
       quizScore++;
       if (fb) fb.textContent = 'Dogry!';
@@ -2227,7 +2331,7 @@ function renderExams() {
     examCards.innerHTML = list.map((ex, i) => {
       const r = res[ex.id];
       const cat = EXAM_CATS.find(c => c.id === ex.cat);
-      const total = examBank(ex).length;
+      const total = examCount(ex);
       return `
         <article class="exam-card${r ? ' passed' : ''}" data-exam-card="${esc(ex.id)}" style="animation-delay:${i * 45}ms">
           <div class="exam-cover">
@@ -2298,19 +2402,7 @@ function gateExam(id) {
   if (input && input.focus) input.focus();
 }
 
-function checkExamCode(e) {
-  if (e) e.preventDefault();
-  const ex = examById(examGate.id);
-  if (!ex) { closeModal(); return; }
-  const input = $('#exam-code');
-  const errEl = $('#err-exam-code');
-  if (examCodeOk(ex, input ? input.value : '')) {
-    examGate.fails = 0;
-    closeModal();
-    toast('Kod dogry — synag başlaýar');
-    openExam(ex.id, true);
-    return;
-  }
+function examCodeFail(errEl, input, msg) {
   examGate.fails += 1;
   if (examGate.fails >= 3) {
     examGate.fails = 0;
@@ -2319,12 +2411,46 @@ function checkExamCode(e) {
     toast('Kod 3 gezek nädogry. 30 sekuntdan soň synanyşyň');
     return;
   }
-  if (errEl) errEl.textContent = 'Güvenlik kody nädogry. Mugallymyňyzdan takykladyň.';
+  if (errEl) errEl.textContent = msg;
   if (input) {
     input.setAttribute('aria-invalid', 'true');
     input.value = '';
     if (input.focus) input.focus();
   }
+}
+
+async function checkExamCode(e) {
+  if (e) e.preventDefault();
+  const ex = examById(examGate.id);
+  if (!ex) { closeModal(); return; }
+  const input = $('#exam-code');
+  const errEl = $('#err-exam-code');
+  const value = input ? input.value : '';
+  if (apiState.mode === 'server') {
+    /* Server mody: kod serverde barlanýar, soraglar (jogapsyz) şol ýerden gelýär */
+    try {
+      const res = await api('/api/exams/' + encodeURIComponent(ex.id) + '/start', {
+        method: 'POST', body: { id: ex.id, code: value }
+      });
+      examGate.fails = 0;
+      closeModal();
+      toast('Kod dogry — synag başlaýar');
+      quizAttempt = { id: res.attemptId, questions: res.questions || [], ends: res.ends, total: res.total || 0 };
+      openExam(ex.id, true);
+    } catch (err) {
+      if (err && err.status === 403) { examCodeFail(errEl, input, 'Güvenlik kody nädogry. Mugallymyňyzdan takykladyň.'); return; }
+      if (errEl) errEl.textContent = (err && err.message) || 'Synag başlamady';
+    }
+    return;
+  }
+  if (examCodeOk(ex, value)) {
+    examGate.fails = 0;
+    closeModal();
+    toast('Kod dogry — synag başlaýar');
+    openExam(ex.id, true);
+    return;
+  }
+  examCodeFail(errEl, input, 'Güvenlik kody nädogry. Mugallymyňyzdan takykladyň.');
 }
 
 if (modalBody) {
@@ -2350,7 +2476,7 @@ function openExam(id, start) {
   const ex = examById(id);
   if (!ex) { showView('exams'); return; }
   currentExamId = id;
-  const total = examBank(ex).length;
+  const total = examCount(ex);
   const res = examResults()[id];
   const cat = EXAM_CATS.find(c => c.id === ex.cat);
   if (examTitleEl) examTitleEl.textContent = ex.title;
@@ -2399,7 +2525,20 @@ function openExam(id, start) {
 function startExam(id) {
   const ex = examById(id);
   if (!ex) return;
-  quizBank = examBank(ex).slice();
+  if (apiState.mode === 'server') {
+    /* Server mody: soraglar diňe synag sessiýasyndan (attempt) gelýär */
+    if (!quizAttempt || !Array.isArray(quizAttempt.questions) || !quizAttempt.questions.length) {
+      toast('Ilki bilen güvenlik kodyny giriziň');
+      gateExam(id);
+      return;
+    }
+    quizBank = quizAttempt.questions.map((q, k) => ({
+      q: q.q, options: q.options || [], i: (q.i !== undefined ? q.i : k)
+    }));
+  } else {
+    quizBank = examBank(ex).slice();
+    quizAttempt = null;
+  }
   quizExamId = id;
   quizIndex = 0;
   quizScore = 0;
@@ -2689,7 +2828,7 @@ function aiContext() {
     lines.push('- ' + b.title + ' — ' + b.author + ' · ' + level + (info ? ' · ' + info.lead : ''));
   }));
   lines.push('Wideo sapaklar: ' + LESSONS.map(l => l.title + ' (' + l.sub + ')').join('; '));
-  lines.push('Synaglar (güvenlik kody bilen): ' + EXAMS.map(ex => ex.title + ' — ' + ex.date + ', ' + examBank(ex).length + ' sorag').join('; ') + '. Her dogry jogap +' + XP.quizPer + ' XP.');
+  lines.push('Synaglar (güvenlik kody bilen): ' + EXAMS.map(ex => ex.title + ' — ' + ex.date + ', ' + examCount(ex) + ' sorag').join('; ') + '. Her dogry jogap +' + XP.quizPer + ' XP.');
   lines.push('Çat otaglary: ' + ROOMS.map(r => r.name + ' (' + r.members + ' agza)').join(', '));
   lines.push('Çäreler: ' + allEvents().map(ev => ev.title + ' — ' + ev.date).join('; '));
   lines.push('Kiçi oýunlar: ' + GAMES.map(g => g.name + (g.play ? '' : ' (ýapyk)')).join(', '));
@@ -6360,6 +6499,7 @@ async function syncFromServer() {
   }
   if (remote.user) {
     try { remote.summary = await api('/api/users/summary'); } catch (e) { /* yok */ }
+    try { remote.ranking = await api('/api/ranking'); } catch (e) { /* yok */ }
   }
 }
 

@@ -104,7 +104,7 @@ Tarayıcı (index.html + app.js)
 | --- | --- | --- |
 | `users` | id, email (uniq), name, role, salt, hash, created, **code** (uniq), **perms** (JSON: `grant`/`deny`) | Hesaplar; parol **PBKDF2-HMAC-SHA256** (120k tur) + rastgele tuz; `code` = ulanyjy ID-si (okuwçy `2026xxxxxx`, personel `xxxxxx`); `perms` = rol deslapkysyndan goşmaça/ayrylan izinler (kod ulanylanda ýazylýar) |
 | `sessions` | token (pk), user_id, created | Oturumlar (`Bearer` token) |
-| `progress` | user_id (pk), data (JSON), updated | Kişi başına ilerleme: `xp, courses, collection, quiz, video, rooms, events, ai, memory, math` |
+| `progress` | user_id (pk), data (JSON), updated, **rev** | Kişi başına ilerleme: `courses, collection, quiz, video, rooms, events, ai, memory, math, notifRead`; `xp` we `exams` **saklanmaýar** — `xp_events`/`exam_attempts`-dan okalýar; `rev` — optimistik barlag (409) |
 | `courses` | id, code, title, sub, level, modules, fig, author_id, author_name, created | Mugallymlaryň döreden kurslary |
 | `events` | id, title, date, svg, author_id, author_name, created | Mugallymlaryň döreden çäreleri |
 | `room_members` | user_id + room (pk), created | Odalara agzalyk (agza sany şondan hasaplanýar) |
@@ -118,6 +118,9 @@ Tarayıcı (index.html + app.js)
 | `att_sessions` | id, **code** (uniq, 6 nyşan), course_id, course_title, cls, cls_id, teacher_id, teacher_name, date, starts, ends, geo_on, lat, lng, radius_m, status (`open`/`closed`), closed_at, created | **Canly ýoklama sessiýasy**: mugallym açýar; kod/QR synpda okalýar; `geo_on=1` bolsa merkez (lat/lng) + radius bilen konum barlagy |
 | `att_marks` | id, session_id, user_id, status, method (`code`/`qr`/`manual`), lat, lng, distance_m, note, marked_by, created (uniq: session_id+user_id) | Sessiýadaky okuwçy netijeleri (kod/QR bilen özi ýa-da mugallym elle) |
 | `activity_log` | id, ts, user_id, email, name, role, action, entity, entity_id, detail (JSON), ip | **Merkezi hereket logy**: ähli ulanyjylaryň işleri (giriş/çykyş, mazmun, ýoklama, kodlar, ulanyjylar, AI, faýl…) — owner/admin hem |
+| `exam_attempts` | id, user_id, exam_key, exam_title, started, ends, order_json (tötel soraglar + dogry indeks), answers_json, status (`open`/`done`/`expired`), score, total, xp, finished | **Synag sessiýasy**: soraglar/dogry jogaplar diňe şu ýerde; wagtyň gutarmagy we XP şu ýerde barlanýar |
+| `xp_events` | id, user_id, **event_id** (uniq per user), kind, amount, entity, created | **XP hadysalary** (XP = `SUM(amount)`): enroll/module/collect/room/event/video/memory/math/exam (+ `legacy` migrasiýa) |
+| `schema_migrations` | version (pk), applied | Geçirilen migrasiýalar (1: legacy XP, 2: demo ýoklama pozmak) |
 
 ### REST API
 
@@ -139,6 +142,12 @@ Tarayıcı (index.html + app.js)
 | `GET /api/admin/codes` | Bearer + `codes.manage` | Access code listesi (kalan ulanyş, minut, ýagdaý, `perms`/`shared`) |
 | `POST /api/admin/codes` `{role,minutes,uses,perms?,shared?}` | Bearer + `codes.manage` (admin roly → `codes.admin`) | Kod döretmek (`minutes` 1–60, `uses` 1–5000 ýa-da `"students"`); `perms` = kod bilen beriljek işjeň izinler, `shared` = ortak erişim mazmunlary (content id); admin diňe mugallym/okuwçy kody |
 | `GET /api/admin/logs?user=&action=&entity=&from=&to=&limit=&offset=` | Bearer + `logs.view` | Merkezi hereket loglary (iň täze öňde) → `{logs:[{id,ts,email,name,role,action,entity,entityId,detail,ip}], total}`; `logs.all` bolmasa diňe öz ýazgylary |
+| `POST /api/exams/<id>/start` `{id,code}` | Bearer | **Synag sessiýasy**: güvenlik kody barlanýar (nädogry → 403), soraglar tötel tertipde **dogry jogypsyz** gelýär → `{attemptId, ends, minutes, total, questions:[{i,q,options}]}` |
+| `POST /api/exams/attempt/<id>/answer` `{index,option}` | Bearer (eýesi) | Jogaby barlap `{correct, correctIndex}` berýär; ikinji jogap 409; wagt gutaran 400; başganyň sessiýasy 404 |
+| `POST /api/exams/attempt/<id>/finish` | Bearer (eýesi) | Bal, iň gowy netije, oýnalan sany, **XP** (`max(0, bal − öňki iň gowy)×10`, bir gezek) we umumy XP |
+| `GET /api/xp/history` | Bearer | Öz XP hadysalary + jemi (`xp_events`) |
+| `GET /api/admin/xp?email=` | Bearer + `logs.view` | XP hadysalary (gözegçilik); `logs.all` bolmasa diňe öz ýazgylary |
+| `GET /api/ranking` | Bearer | Okuwçylaryň hakyky XP boýunça tertibi: `{place, xp, total, top:[{name,xp}]}` |
 | `DELETE /api/admin/codes/<id>` | Bearer + `codes.manage` | Kod iptal etmek |
 | `POST /api/profile` `{name}` | Bearer | Görkeziljek ady üýtgetmek |
 | `POST /api/ai` `{messages,context}` | Bearer | AI kömekçi (DeepSeek) → `{ok, reply, model}`; 429 = minutlyk çäk. `mode:"content_draft"` (+ `kind`) bolsa **mazmun taslamasy**: diňe staff + `content.<kind>` izni, jogap diňe JSON (AI_DRAFT_SYSTEM) |
@@ -354,6 +363,105 @@ Näsaz geçişleriň (home → welcome/login) sebäpleri tapyldy we düzedildi:
 - Barlag: `node routing-test.mjs` (30 PASS) — tor çöküşi, 401, statik hosting, näbelli hash,
   `#login?code=` / `#att?code=`, çykyş, UI girişi keşi.
 
+## Güvenlik we mantyk denetimi (27 Dek 2026 — `duzeltme.txt`)
+
+Denetim raportundaky ähli tapgyrlar boýunça düzedişler (aşakda galan riskler hem bar):
+
+### 1. Gizli faýllar we statik gorag
+
+- **Ak sanaw (allowlist)**: `Handler._static_allowed(rel)` — diňe portal faýllary berilýär:
+  `index.html`, `index1..9.html`, `dizayn.html`, `app.js`, `style.css`, `courses.js`, `books.js`,
+  `qr.js`, `sw.js`, `manifest.webmanifest` + `icons/`, `img/`, `video/`, `books/`, `uploads/`
+  katalogynyň `.png/.jpg/.webp/.gif/.svg/.pdf/.mp4/.webm/.mp3/.ogg/.wav` faýllary.
+- **Baglananlar**: `mail.local.json`, `owner.local.json`, `ai.local.json`, `seed.json`, `*.py`,
+  `*.md`, `*.sh`, `*.mjs`, `*.bak`, `*.log`, `*.db*`, `*.sqlite`, `*.txt`, `deploy/`, `tools/`,
+  `.git/`, `.env` — HTTP-den **404**. (Öň diňe `ai.local.json` + `.py/.log/.db` baglanydy.)
+- **Howpsuzlyk başlyklary** (`end_headers`): `X-Content-Type-Options: nosniff`,
+  `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: same-origin`,
+  `Permissions-Policy: geolocation=(self), camera=(self), microphone=(self)`,
+  `Cross-Origin-Opener-Policy: same-origin`, `Content-Security-Policy` (`'self'` + Google Fonts +
+  `unsafe-inline` stil/skript; `object-src 'none'`, `frame-ancestors 'self'`) — WebSocket el sıkışmasynda goşulmaýar.
+
+### 2. Sınav ulgamy — doly serwer taraply
+
+- **Soraglar/dogry jogaplar we güvenlik kody** `content` (kind=`exam`) içinde saklanýar we
+  `GET /api/content` jogabynda **diňe redaktora** (`_canEdit`) ýa-da `exam.codes` izinli mugallyma
+  berilýär; okuwçylara diňe `questionCount` + synag metadatasy (`_strip_exam()`).
+- **Synag sessiýasy** `exam_attempts`: `POST /api/exams/<id>/start {id, code}` → güvenlik kody barlanýar,
+  soraglaryň we her soragyň jogaplarynyň tertibi **tötel garşylaşdyrylýar**, `ends = başlangyç + minutes`,
+  jogapda soraglar **dogry jogypsyz** (`[{i, q, options}]`).
+- `POST /api/exams/attempt/<id>/answer {index, option}` → netije şol ýerde barlanýar, `{correct, correctIndex}`
+  yzyna gaýtarylýar (dogry indeks diňe jogapdan soň!). Bir soraga ikinji jogap → **409**; wagty gutaran
+  sessiýada → **400**; başga okuwçynyň sessiýasy → **404**.
+- `POST /api/exams/attempt/<id>/finish` → bal, iň gowy netije, oýnalan sany we **XP serwerde** hasaplanýar:
+  `xp = max(0, täze_bal − öňki_iň_gowy) × 10` (gaýtadan oýnap XP ýygnap bolmaýar), XP diňe bir gezek
+  (`xp_events.event_id = exam:<attempt>`). Netijeler `load_progress` arkaly hem serwerden gelýär.
+- Client (`app.js`): `checkExamCode/startExam` sorag bankyny serverden alýar; her jogap
+  `POST …/answer` arkaly barlanýar; netije `…/finish` bilen görkezilýär; «Täzeden başla» täze sessiýa
+  (kod bilen) açýar. **Ýerli (offline) režimde** öňki demo bank + static kodlar galýar (diňe demo).
+
+### 3. XP we ösüş — diňe serwer karar berýär
+
+- **`xp_events`** (`user_id, event_id UNIQUE, kind, amount, entity, created`) — XP = `SUM(amount)`.
+  Köne `progress.xp` **migrasiýa 1** bilen `legacy:<user_id>` hadysasyna geçirildi (ýitýän XP ýok).
+- **`PUT /api/data`**: müşderiniň `xp` we `exams` meýdançalary **kabul edilmeýär**; jogapda hakyky `xp`
+  + `rev` gaýtarylýar. XP hadysalary diňe ösüşdäki hakyky üýtgeşmelerden (`save_progress` →
+  `_award_progress_xp`) döreýär: `enroll` (täze ýazylma haty), `module` (ýazylan kursda dogry indeks,
+  bir gezek), `collect` (katalogdaky kitap), `room`, `event`, `video` (gutaran sapak), `memory`
+  (ilkinji ýeňiş), `math` (iň gowy netijäniň ösüşi — `min(10, bal)`), `exam` (ýokardaky formula).
+- `GET /api/xp/history` (öz geçmişi), `GET /api/admin/xp?email=` (owner/admin), `GET /api/ranking`
+  (okuwçylaryň XP boýunça hakyky tertibi; clientdäki `place` şondan gelýär).
+- **Bäsdeşlik**: `progress.rev` + `PUT /api/data {rev}` — köne `rev` bilen gelen ýazgy **409** + server
+  nusgasy bilen jogap berilýär; client server nusgasyny alýar we duýdurýar (sonyň üstünden ýazmak ýok).
+  Clientde push nobatlaşdyrylýar (`pushBusy/pushAgain`) — öz-özünden 409 döremez.
+
+### 4. Ýoklama: demo ýazgylar aýryldy
+
+- `ensure_attendance()` indi **täze okuwça nusgaly 12 ýazgy döretmeýär** — diňe hakyky bellikler
+  (mugallymyň elle belligi, canly sessiýa QR/kody).
+- **Migrasiýa 2**: köne demo hatlar (`marked_by IS NULL OR marked_by = 0`) DB-den pozulýar.
+- Ýerli (offline) demo režimde `attSeedRows` galýar (diňe şol enjamyň demo maglumaty).
+
+### 5. Howpsuzlyk güýçlendirmeleri
+
+- **Brute-force goragy**: `/api/auth` — hasap boýunça 10 minutda 8, IP boýunça 40 nädogry synanyşykdan
+  soň **429** (`rl_blocked/rl_hit`; nädogry parol we nädogry access code sanalýar). E-poçta kody barada
+  öňki çäklendirmeler (5 synanyşyk, 45 s tanaşyk, 10 min möhlet) galýar.
+- **Access code atomik sarp**: `UPDATE access_codes SET uses_left = uses_left - 1 WHERE code = ? AND uses_left > 0`
+  (`consume_access_code` → `rowcount`); `/api/auth/verify`, gönü giriş we `/api/enroll/code` şonda
+  bäsdeşlikde diňe bir gezek geçýär, galanlar **409**.
+- **Ýükleme**: diňe `UPLOAD_EXT` görnüşleri + **magic bytes** barlagy (`upload_content_ok`):
+  ýalan PNG → 415, rugsat edilmedik görnüş → 415, 3 MB-dan uly → 413.
+- **Içerki säwlikler**: `api()` gutarnykly ýalňyşlykda müşderä diňe «Serwerde säwlik boldy» berilýär,
+  jikme-jiklik `stderr`-e ýazylýar (öň `str(exc)` ybaratdy).
+- **WebSocket**: nädogry/ýok token → 401 (öňki ýaly); oda diňe `content_rooms()` sanawyndan.
+
+### 6. Veritabanı bütinligi
+
+- **Migrasiýalar**: `schema_migrations(version, applied)` + `run_migrations()` (1: legacy XP, 2: demo
+  ýoklama). Täze migrasiýa — `run_migrations` içine blok.
+- **Kurs pozulanda** (`cleanup_content_refs`): şol kursuň `enrollments`, `att_sessions`, `att_marks`
+  we `content_shares` hatlary hem pozulýar (ýetim hat galmaýar); `attendance` taryhy (ady boýunça) galýar.
+- **Ätiýaçlyk**: `python3 tools/backup_db.py` — SQLite `backup()` (WAL-de-de tutarlı),
+  `~/backup/bilim-db-YYYYmmdd-HHMMSS.sqlite`, `KEEP=14` köne nusga awtomatik pozulýar.
+- Bar bolan FK-lar (`sessions`, `progress`, `attendance`, `enrollments`, `room_members` → `users`
+  ON DELETE CASCADE) `PRAGMA foreign_keys=ON` bilen işleýär.
+
+### Galan (çözülmedik) riskler we meýilnama
+
+- **Modulýarlaşdyrma (5-nji bap)**: `server.py` (~4400 setir) we `app.js` (~6400 setir) heniz bir faýl.
+  Bu **tapgyrlaýyn** edilmeli: ähli test paketleri faýllary `new Function(...)` bilen bilelikde ýükleýär,
+  `deploy/push.sh` bolsa bir bukja göçürýär. Häzir kod düşündirişli bloklara (DB, auth, izinler, mazmun,
+  synag, ýoklama, loglar, AI, WebSocket, statik) bölünen, ýöne bir faýl.
+- **Wideo XP «hakyky izlendi» barlagy**: gutaran sapak üçin XP `data.video.done` üýtgeşmesinden alynýar —
+  müşderi `done`-i öňünden goýup bilýär (bir sapak üçin bir gezek, +25). Serwer taraply wideo sarp
+  sargytlaryny (Range) hasaba almak meýilleşdirilýär.
+- **Zapas nusgalaryň awtomatik tertibi (cron/systemd timer)** — häzir ellen `tools/backup_db.py`.
+- **`HttpOnly` cookie oturumy**: tokenlar `Authorization: Bearer` + `localStorage` (gutarnykly HTTPS-de işleýär);
+  cookie esasly mehanizm goşulmady.
+
+Barlag: `python3 audit-test.py` — **66 PASS / 0 FAIL** (12 denetim sorusy + goşmaça barlaglar).
+
 ### Iki režim
 
 - **server**: sahypa `http://` bilen açylanda we `/api/health` jogap berse — ähli zat merkezi serwerde
@@ -406,13 +514,14 @@ Portal **PWA** hökmünde gurnalýar: `manifest.webmanifest` + `sw.js` (service 
 
 | Toplum | Sargyt | Netije |
 | --- | --- | --- |
-| REST API (auth, ID, access code, admin, mazmun, kurs kody) | `python3 api-test.py` | 119 PASS / 0 FAIL |
+| REST API (auth, ID, access code, admin, mazmun, kurs kody) | `python3 api-test.py` | 118 PASS / 0 FAIL |
+| **Güvenlik we mantyk denetimi** (duzeltme.txt — 12 sorag) | `python3 audit-test.py` | 66 PASS / 0 FAIL |
 | Izinler + ortak erişim + canly ýoklama + loglar (API) | `python3 perm-att-log-test.py` | 82 PASS / 0 FAIL |
 | Panel sekmeleri + okuwçy/mugallym/owner UI (linkedom + API) | `node panel-att-live-test.mjs` | 37 PASS / 0 FAIL |
 | Ekran geçişleri + sessiýa yzygiderliligi (tor çöküşi, 401, hash) | `node routing-test.mjs` | 30 PASS / 0 FAIL |
 | WebSocket | `node ws-test.mjs` | 13 PASS / 0 FAIL |
 | Istemci + serwer | `node client-server-test.mjs` | 27 PASS / 0 FAIL |
-| Gatnaşyk + synag kody (server) | `node att-exam-test.mjs` | 19 PASS / 0 FAIL |
+| Gatnaşyk + synag kody (server) | `node att-exam-test.mjs` | 16 PASS / 0 FAIL |
 | PWA (manifest, ikon, SW, mobil CSS, giriş/QR) | `node pwa-test.mjs` | 61 PASS / 0 FAIL |
 | AI (gerçek model) | `node ai-test.mjs` | 6 PASS / 0 FAIL |
 | Sohbet türleri (server) | `node chat-types-test.mjs` | 17 PASS / 0 FAIL |
@@ -437,6 +546,7 @@ Barlaglar `~/inspect/domtest/` içinde; canlı serwera garşy çalışýar (port
 | `mail.local.json` | SMTP (Gmail) sazlamasy — **.gitignore-da**; nusga: `mail.example.json` |
 | `manifest.webmanifest` · `sw.js` · `icons/` | PWA: manifest, service worker, ikonlar (192/512/maskable/apple-touch) |
 | `tools/make_pwa_icons.py` | PWA ikonlaryny öndürýär (`pillow` gerek) |
+| `tools/backup_db.py` | SQLite ätiýaçlyk nusgasy (`~/backup/bilim-db-…sqlite`, `KEEP=14` köne nusga pozulýar) |
 | `uploads/` | Ulanyjylaryň çatda iberen faýllary (git-e girmeýär) |
 | `.gitignore` | `bilim.db*`, `*.log`, `ai.local.json`, `mail.local.json`, `owner.local.json`, `uploads/`, `.agents/` |
 | `courses.js` | Kurs katalogy: 5 kategoriýa, 3 dereje, synplar (`CLASS_OPTIONS`), mugallymlar (`COURSE_TEACHERS`) we 23 kursyň özeti |
@@ -520,6 +630,6 @@ Sunucu tarafı komutlar: `systemctl status bilim nginx` · `journalctl -u bilim 
 - Serwerde parollar **PBKDF2-HMAC-SHA256** + tuz ile saklanýar; tokenlar `sessions` tablosunda
 - Fotoğraflar: Oli Dale, Jan Kahánek, Breather (CC0 1.0) · Alejandro Escamilla (Unsplash License) — Wikimedia Commons
 - Wideo klipler: MDN `cc0-videos` (flower, friday) — CC0; kredi satırı alt bilgidedir
-- Testler `~/inspect/domtest/` içinde: `smoke.js` (330), `api-test.py` (119), `perm-att-log-test.py` (82), `panel-att-live-test.mjs` (37), `routing-test.mjs` (30), `ws-test.mjs` (13), `client-server-test.mjs` (27), `chat-types-test.mjs` (17), `ai-test.mjs` (6), `att-exam-test.mjs` (19), `pwa-test.mjs` (61), `qr-test.cjs` (22) — jemi **763 kontrol**; serwer taraplaýyn testler `BILIM_MAIL_DEV=1 BILIM_OWNER_EMAIL=owner@bilim.tm python3 server.py 1234` bilen işledilýär (giriş kapısy, izinler/ortak erişim, canly ýoklama sessiýasy, hereket loglary, gatnaşyk/ýoklama, synag kody, ýönetim roly, kurs/kitap/wideo/AI/çat/karta/oýun/çäre, tema, figür we fotoğraf kontrolleri)
+- Testler `~/inspect/domtest/` içinde: `smoke.js` (330), `api-test.py` (118), `audit-test.py` (66), `perm-att-log-test.py` (82), `panel-att-live-test.mjs` (37), `routing-test.mjs` (30), `ws-test.mjs` (13), `client-server-test.mjs` (27), `chat-types-test.mjs` (17), `ai-test.mjs` (6), `att-exam-test.mjs` (16), `pwa-test.mjs` (61), `qr-test.cjs` (22) — jemi **825 kontrol**; serwer taraplaýyn testler `BILIM_MAIL_DEV=1 BILIM_OWNER_EMAIL=owner@bilim.tm python3 server.py 1234` bilen işledilýär (giriş kapısy, izinler/ortak erişim, canly ýoklama sessiýasy, hereket loglary, gatnaşyk/ýoklama, synag kody, ýönetim roly, kurs/kitap/wideo/AI/çat/karta/oýun/çäre, tema, figür we fotoğraf kontrolleri)
 - Kontrast: 20 çiftin tamamı ölçüldü (en düşük 6.92) — `DESIGN.md`
 - 1234 portunu kullanan başka bir proje (`~/pusula`) varsa aynı anda yalnızca biri çalışabilir

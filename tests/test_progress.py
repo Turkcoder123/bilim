@@ -40,18 +40,28 @@ class ProgressTest(unittest.TestCase):
         self.assertEqual(me['data']['xp'], 0)
 
     def test_xp_only_from_server_events(self):
+        """XP diňe `/api/progress/complete` bilen berilýär; ösüş dokumany bermeýär."""
         token, _ = self.login('xp2@example.com')
         me = self.server.ok('GET', '/api/me', token=token)
         body = {'rev': me['data']['rev'],
                 'enroll': {self.course_id: {'teacher': self.teacher, 'clsId': 'c-a'}},
                 'courses': {self.course_id: [0, 1]}}
         res = self.server.ok('PUT', '/api/data', body, token=token)['xp']
-        self.assertEqual(res, 5 + 15 * 2, 'ýazylma + 2 modul XP nädogry: %r' % res)
-        me = self.server.ok('GET', '/api/me', token=token)
-        res2 = self.server.ok('PUT', '/api/data', {'rev': me['data']['rev'],
-                                                   'courses': {self.course_id: [0, 1]}},
-                              token=token)['xp']
-        self.assertEqual(res2, res, 'XP iki gezek berildi')
+        # Diňe ýazylma XP-si (5) — modullar üçin XP ýok
+        self.assertEqual(res, 5, 'ösüş dokumanyndan XP berilýär: %r' % res)
+        sid = self.server.ok('POST', '/api/progress/start',
+                             {'kind': 'course', 'id': self.course_id}, token=token)['sid']
+        for idx in (0, 1):
+            r = self.server.ok('POST', '/api/progress/complete',
+                               {'kind': 'module', 'id': self.course_id, 'index': idx, 'sid': sid},
+                               token=token)
+            self.assertEqual(r['awarded'], 15)
+        # Gaýtadan ibermek XP goşmaýar
+        r = self.server.ok('POST', '/api/progress/complete',
+                           {'kind': 'module', 'id': self.course_id, 'index': 1, 'sid': sid},
+                           token=token)
+        self.assertEqual(r['awarded'], 0)
+        self.assertEqual(self.server.ok('GET', '/api/me', token=token)['data']['xp'], 5 + 30)
 
     # ---------- rev / 409 ----------
     def test_stale_revision_returns_409_with_server_copy(self):

@@ -1,6 +1,7 @@
 """Ýükleme: MIME/magic barlagy, base64, ululyk, kwota we rugsat."""
 import base64
 import os
+import threading
 import unittest
 
 from _support import TestServer
@@ -88,6 +89,47 @@ class UploadTest(unittest.TestCase):
         self.assertEqual(status, 413, data)
         self.assertIn('çägi', data['error'])
         self.server.sql('DELETE FROM uploads')   # beýleki synaglara päsgel bermezlik üçin
+
+    def test_parallel_uploads_respect_quota(self):
+        """Bir wagtda gelen ýüklemeler kwotadan geçip bilmeýär (ätiýaçlyk atomik)."""
+        self.server.sql('DELETE FROM uploads')
+        one_mb = png_of_size(1024 * 1024)
+        url = 'data:image/png;base64,' + base64.b64encode(one_mb).decode()
+        results = []
+        lock = threading.Lock()
+        barrier = threading.Barrier(6)
+
+        def worker():
+            barrier.wait()
+            status, _data = self.upload(url)
+            with lock:
+                results.append(status)
+
+        threads = [threading.Thread(target=worker) for _ in range(6)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(results.count(200), 2, 'kwotadan geçildi: %r' % results)
+        used = self.server.sql('SELECT COALESCE(SUM(size), 0) AS n FROM uploads',
+                               fetch=True)[0]['n']
+        self.assertLessEqual(used, 2 * 1024 * 1024)
+        self.server.sql('DELETE FROM uploads')
+
+    def test_failed_write_rolls_back_reservation(self):
+        """Faýl ýazylmasa ätiýaçlyk hem yzyna alynýar, ýarym faýl galmaýar."""
+        self.server.sql('DELETE FROM uploads')
+        url = 'data:image/png;base64,' + base64.b64encode(PNG_1PX).decode()
+        os.chmod(self.server.upload_dir, 0o500)
+        try:
+            status, data = self.upload(url)
+        finally:
+            os.chmod(self.server.upload_dir, 0o700)
+        self.assertEqual(status, 500, data)
+        rows = self.server.sql('SELECT COUNT(*) AS n FROM uploads', fetch=True)[0]['n']
+        self.assertEqual(rows, 0, 'kwota ätiýaçlygy yzyna alynmady')
+        leftovers = [f for f in os.listdir(self.server.upload_dir) if not f.startswith('.')]
+        self.assertEqual(leftovers, [], 'ýarym ýazylan faýl galdy')
 
 
 if __name__ == '__main__':

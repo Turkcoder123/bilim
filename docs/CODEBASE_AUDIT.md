@@ -199,3 +199,150 @@ Severity: **C**ritical / **H**igh / **M**edium / **L**ow.
   `app.js:2255`). Best-score XP and the single-open-attempt rule bound the abuse; the remaining
   path is recorded as residual risk.
 
+
+---
+
+# Second review — BILIM v1.1.0 → v1.2.0 (27 Dec 2026)
+
+Baseline for this pass: commit `0efa82f` (v1.1.0). Every item below was verified against that
+commit (code read + request reproduced) before it was changed. Line numbers are the
+**post-fix** locations unless stated otherwise; symbol names are stable.
+
+## Verified findings
+
+| ID | Prio | Confirmed | Finding | Fix | Regression tests |
+|---|---|---|---|---|---|
+| **S1** | P0 | ✅ yes | XP was computed from client-controlled progress fields (`courses`, `video.done`, `collection`, `rooms`, `events`, `memory.best`, `math.best`) inside `save_progress()` → any client could mint XP by editing the progress document | `app/services/progress.py` + `/api/progress/start` + `/api/progress/complete`; `save_progress()` no longer awards XP | `tests/test_xp.py` (9) |
+| **S2** | P0 | ✅ yes (nuance below) | geofence accepted out-of-range coordinates: `37.95 + 360` gives the same `sin/cos`, so the distance became ~0 m; session coordinates were never validated | `app/security/validation.py` + validation in `api_att_session_create/update`, `api_att_checkin`, `haversine_m` | `tests/test_geo.py` (6) |
+| **S3** | P1 | ✅ yes | `script-src 'self' 'unsafe-inline'`; `index.html` and `index1..9.html` carried inline `<script>` | inline scripts moved to `boot.js` / `mobmenu.js`; `script-src 'self'` | `tests/test_security.py` (CSP ×3) |
+| **S4** | P1 | ✅ yes | `access_codes.code` stored plaintext; listing showed every code; `email_codes.access_code` stored plaintext | HMAC-SHA256 digest (`code_hash`), plaintext shown once, migration #4 | `tests/test_access_codes.py` (9) |
+| **S5** | P1 | ✅ yes | `RateLimiter.allow()` did `SELECT COUNT` then `INSERT` in separate statements → concurrent requests could all pass the limit | `allow()` is one `BEGIN IMMEDIATE` transaction (`_tx`), `rl_allow()` no longer commits the caller's tx | `tests/test_ratelimit.py` (5) |
+| **S6** | P1 | ✅ yes | quota was read, then the file was written, then the row inserted → parallel uploads could exceed the quota; a write failure left the row | reservation row inside `BEGIN IMMEDIATE` before writing; temp file + `os.replace`; rollback + cleanup on failure | `tests/test_uploads.py` (2 new) |
+| **S7** | P1 | ✅ yes | WS authenticated with the long-lived session token in the URL (`/ws?token=…`) | single-use short-lived ticket (`POST /api/ws/ticket`), `ws_tickets` table, revoke on logout; `BILIM_WS_ALLOW_TOKEN` keeps the old param for compatibility | `tests/test_chat.py` (5 new) |
+| **S8** | P2 | ✅ yes | `api_exam_answer()` always returned `correctIndex`, so a formal exam leaked the answer bank through repeated attempts | server-side `exam_mode()`: `formal` hides feedback until `finish` (which returns `review`); `practice` keeps instant feedback; client cannot switch | `tests/test_exams.py` (2 new) |
+| **S9** | P2 | ✅ partial | business logic concentrated in `server.py` | new `app/services/{xp,progress,access_codes,ws_tickets}.py`, `app/security/validation.py`; `server.py` delegates | covered by all of the above |
+| **S10** | P2 | ✅ yes | no regression tests for the above | 87 → **128** tests; CI runs them | `python3 -m unittest discover` |
+
+### S1 — XP integrity (root cause and fix)
+
+- **Root cause:** `_award_progress_xp()` diffed the previous and the new progress document and
+  wrote `xp_events` from that diff. The document is client-owned, so every XP kind that had a
+  client-side counterpart became forgeable (`PUT /api/data {"courses": {"<kurs>": [0,1,2,3,4]}}`
+  → 75 XP without any server-verifiable action).
+- **Fix:** the progression document is UI state only. XP is written by `progress.complete()`
+  after server-side checks: course exists + student enrolled + index in range + an open course
+  session for modules; lesson exists + watch time ≤ elapsed time + minimum dwell for video;
+  book/room/event exist; memory/math require an open session, a time gate and a bounded score
+  (math 0–20, `elapsed ≥ max(min, score × 1.2)`). Every event keeps its historical `event_id`
+  (`module:<key>:<idx>`, `video:<id>`, `collect:<title>`, …) so the unique index still
+  guarantees “award once”.
+- **Migration:** no data rewrite — existing `xp_events` are untouched, existing progress
+  documents stay readable (they are now UI state), so no user loses XP or progress;
+  `progress_sessions` is a new table (`CREATE TABLE IF NOT EXISTS`).
+- **Frontend:** `app.js` opens a session (`xpStart`) when a course/lesson/game is opened and
+  confirms the completion (`xpComplete`) instead of adding to `d.xp` locally (local/offline demo
+  mode keeps the old arithmetic).
+- **Remaining limitation:** the *decision* to call `complete` is still client-initiated (the
+  server cannot observe that a lesson was really watched). The server now enforces everything it
+  can verify: enrolment, existence, ordering, elapsed time versus claimed watch time, bounded
+  scores, single award. A determined client can still wait out the timers; real anti-cheat would
+  need player telemetry/heartbeats.
+
+### S2 — GPS validation (nuance)
+
+- `float('nan')` did **not** bypass the geofence before the fix (it produced `ValueError` inside
+  `haversine_m`, which returned `-1` and the check-in was rejected), but: (a) latitude/longitude
+  **ranges were never checked**, and a `+360°` shifted coordinate produced a *valid small*
+  distance; (b) session coordinates were stored unvalidated; (c) the `-1` convention could be
+  confused with “unknown”.
+- **Fix:** `valid.coord_lat/coord_lng` (finite, −90..90 / −180..180), `coords_pair()`, applied to
+  session create/update and to the student’s coordinates; `haversine_m()` refuses non-finite or
+  out-of-range input and returns `-1` only for “cannot compute”. Valid coordinates keep the
+  existing radius behaviour.
+
+### S3 — CSP and session protection
+
+- Reviewed: `Handler.CSP` (`server.py:2084`), `index.html` (one inline `<script>`), `index1..9.html`
+  (identical inline menu script), `dizayn.html` (none). No inline `onclick=`/`javascript:` handlers
+  exist anywhere (checked by a test).
+- Fix: `boot.js` (viewport/theme bootstrap) and `mobmenu.js` (design-variant menu) are external
+  files, referenced with `<script src=…>`; CSP is now `script-src 'self'` (no `unsafe-inline`, no
+  `unsafe-eval`, no wildcards). `sw.js` precaches `boot.js` (cache version bumped `bilim-v14`).
+- `style-src` still needs `'unsafe-inline'` because `app.js` renders `style="animation-delay:…"`
+  attributes; that is a documented, scoped limitation (no script execution path).
+- **Cookies vs Bearer:** evaluated and **not** changed in this pass. The token is a 256-bit
+  random value kept in `localStorage`; there are no cookies, so there is no CSRF surface. Moving
+  to HttpOnly cookies would add CSRF tokens, SameSite handling and a migration for every client
+  (`app.js`, PWA service worker, tests, WebSocket handshake). The threat model (XSS is the
+  relevant risk → CSP without `unsafe-inline` scripts, strict static allowlist, `nosniff`,
+  `Referrer-Policy: same-origin`, session expiry + revocation) is documented in
+  `docs/DEPLOYMENT.md` §10. Logout, session expiry and multi-device behaviour are unchanged.
+
+### S4 — Access-code storage
+
+- `app/services/access_codes.py`: canonical code → `HMAC-SHA256(pepper, code)`; lookups are by
+  digest, usage decrement stays atomic (`UPDATE … WHERE code_hash = ? AND uses_left > 0`).
+- `access_codes.code` (old column) keeps a non-reversible placeholder `h:<digest>` because the
+  column is `UNIQUE NOT NULL`; migration #4 rewrites every legacy plaintext row to a hash and
+  blanks the plaintext, so **active codes keep working**.
+- `email_codes.access_code` now stores `id:<id>` (migration #4 converts pending rows too).
+- Plaintext is returned **only** in the creation response (`row_access_code(row, plain=…)`); the
+  admin listing returns `code: ''`, `masked: true` and never the digest. The admin UI shows
+  `BILIM-••••-••••` and hides the QR button for masked rows; the QR is still generated at
+  creation time from the plaintext.
+- Pepper: `BILIM_CODE_PEPPER` env or `codes.local.json` (auto-created, mode 600, git-ignored,
+  excluded from `deploy/push.sh` tarballs). **If the pepper is lost, existing codes stop
+  matching** — back it up (documented in `docs/DEPLOYMENT.md`).
+- Entropy: unchanged format `BILIM-XXXX-XXXX` (8 chars × 31-char alphabet ≈ 40 bit) — short-lived
+  (≤ 60 min), rate-limited and now un-brute-forceable offline thanks to the pepper.
+
+### S5/S6 — Atomicity of limiters and upload quota
+
+- `RateLimiter` now owns its transaction: `_tx()` opens `BEGIN IMMEDIATE` only when the caller
+  has no open transaction (otherwise the caller’s RESERVED lock already serialises the write and
+  no nested-transaction error is possible). `allow()` = count + insert in one transaction;
+  `release()` removes the newest hit so a successful login does not consume the budget.
+- Upload: quota/file-count check **and** the `uploads` row are created in one `BEGIN IMMEDIATE`
+  transaction before any byte is written; the payload goes to `.tmp-<name>` then `os.replace`;
+  on any failure the temp file is removed and the reservation row is deleted (verified by making
+  the upload directory read-only).
+
+### S7 — WebSocket authentication
+
+- `POST /api/ws/ticket` (Bearer auth required) issues a 24-byte random ticket bound to the user,
+  valid `BILIM_WS_TICKET_TTL_SEC` (30 s) and usable exactly once (`UPDATE … SET used = 1 WHERE
+  ticket = ? AND used = 0 AND expires >= ?`). Tickets are deleted on logout and purged by the
+  maintenance job. `app.js` fetches a fresh ticket on every connect/reconnect; the session token
+  never appears in the WS URL.
+- `BILIM_WS_ALLOW_TOKEN=1` (default) keeps `?token=` working for older clients and the existing
+  test suites; set it to `0` to enforce tickets only (covered by a test).
+- **RFC 6455 library:** not replaced in this pass — the hand-written implementation now enforces
+  the payload cap, mandates masked client frames, answers ping/pong, tracks pongs for dead-peer
+  reaping and caps connections; the protocol tests in `tests/test_chat.py` cover the cases the
+  review asked about (invalid/oversized/unauthorized/reconnect). A maintained library remains the
+  recommended follow-up because `ThreadingHTTPServer` is not designed for many long-lived
+  connections.
+
+### S8 — Exam integrity
+
+- Mode is derived server-side from the exam content (`exam_mode()`): explicit `mode` field, else
+  `formal` when the exam has a security code. The client’s request body cannot change it.
+- `formal`: `answer` returns `{saved: true, formal: true}` and stores the result internally;
+  duplicates return 409 without the answer; `finish` returns `score` plus `review`
+  (`[{i, answered, correct, correctIndex}]`) — the release point.
+- `practice`: unchanged immediate feedback.
+- Attempt ownership, server-clock timing, single-open-attempt and idempotent XP are unchanged.
+- **Remaining limitation:** a client that deliberately opens a second attempt after finishing
+  the first can still infer answers from the released `review` of attempt 1 (best-score XP is
+  only awarded once, and both attempts are recorded in `exam_attempts`).
+
+### S9/S10 — Architecture and regression
+
+- New modules: `app/services/xp.py`, `app/services/progress.py`, `app/services/access_codes.py`,
+  `app/services/ws_tickets.py`, `app/security/validation.py`. `server.py` handlers became thin
+  wrappers (route → service → JSON). Remaining domains (courses, attendance, exams, chat, AI)
+  still live in `server.py` — the next step is the same extraction pattern.
+- Tests: 87 → **128** (`tests/test_xp.py`, `test_geo.py`, `test_access_codes.py`,
+  `test_ratelimit.py`, plus new cases in `test_chat.py`, `test_uploads.py`, `test_security.py`,
+  `test_exams.py`, `test_permissions.py`, `test_progress.py`).
+

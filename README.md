@@ -634,7 +634,17 @@ Sunucu tarafı komutlar: `systemctl status bilim nginx` · `journalctl -u bilim 
 - Kontrast: 20 çiftin tamamı ölçüldü (en düşük 6.92) — `DESIGN.md`
 - 1234 portunu kullanan başka bir proje (`~/pusula`) varsa aynı anda yalnızca biri çalışabilir
 
-## Howpsuzlyk, synaglar we işleýiş (versiýa 1.1.0)
+## Howpsuzlyk, synaglar we işleýiş (versiýa 1.2.0)
+
+**1.2.0 (ikinci howpsuzlyk tapgyry):** XP diňe serwer tassyklaýan hadysalardan berilýär
+(`/api/progress/start` → `/api/progress/complete`; ösüş dokumany XP bermeýär), GPS koordinatalary
+aralyk/NaN barlagyndan geçýär, CSP `script-src 'self'` (inline `<script>` ýok: `boot.js`,
+`mobmenu.js`), access code-lar HMAC-SHA256 hash bilen saklanýar (plaintext diňe döredilende),
+çäklendiriji we ýükleme kwotasy atomik (`BEGIN IMMEDIATE`), WebSocket bir gezeklik bilet bilen
+açylýar (`/api/ws/ticket`), synaglarda `formal`/`practice` tertibi. Jemi **128 synag**.
+Bikülli: `docs/CODEBASE_AUDIT.md` → «Second review», `docs/IMPLEMENTATION_REPORT.md`.
+
+## 1.1.0 goşmaçalary
 
 - **Audit:** `docs/CODEBASE_AUDIT.md` — 19 kesgitlenen ýetmezçilik (F1–F19) setir salgylary bilen
 - **Işleriň hasabaty:** `docs/IMPLEMENTATION_REPORT.md` (tapgyr boýunça: amal, synag, galan risk)

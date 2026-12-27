@@ -1,0 +1,242 @@
+"""Ösüş hadysalary (XP) — serwer taraply tassyklama.
+
+`/api/data` (ösüş dokumany) **XP bermeýär** — ol diňe UI ýagdaýy. XP diňe şu
+hyzmatdan, ýagny `POST /api/progress/complete` arkaly ýazylýar we her hadysa
+serwer tarapyndan barlanýar:
+
+| görnüş  | näme barlanýar | XP |
+|---|---|---|
+| `module` | kurs bar, ulanyjy ýazylan, indeks dogry, kurs sessiýasy açyk | 15 |
+| `video`  | sapak bar, sessiýa açyk, görlen sekunt ≤ geçen wagt, iň az wagt | 25 |
+| `collect`| kitap bar | 10 |
+| `room`   | otag bar | 5 |
+| `event`  | çäre bar | 10 |
+| `memory` | sessiýa açyk, geçen wagt ≥ çäk, hereket sany dogry | 30 (bir gezek) |
+| `math`   | sessiýa açyk, netije 0–20, geçen wagt netijä deň | 5 / dereje |
+
+Her hadysa `event_id` boýunça bir gezek ýazylýar (ýene ibermek XP goşmaýar).
+"""
+import json
+import secrets
+import time
+
+from app import config as cfg
+from app.security import validation as valid
+from app.services import xp as xp_svc
+
+START_KINDS = ('course', 'lesson', 'memory', 'math')
+COMPLETE_KINDS = ('module', 'video', 'collect', 'room', 'event', 'memory', 'math')
+SESSION_TTL_MS = 4 * 3600 * 1000          # bir okuw sessiýasy iň köp 4 sagat
+MATH_MAX_SCORE = 20                        # arifmetikada iň köp dogry jogap çägi
+MEMORY_MAX_MOVES = 200
+
+
+def now_ms():
+    return int(time.time() * 1000)
+
+
+def _content_row(conn, kind, needle):
+    """Mazmun haty (key / id / title boýunça) ýa-da None."""
+    needle = str(needle or '').strip()
+    if not needle:
+        return None
+    return conn.execute(
+        "SELECT * FROM content WHERE kind = ? AND (key = ? OR CAST(id AS TEXT) = ? OR title = ?)",
+        (kind, needle, needle, needle)).fetchone()
+
+
+def _content_data(row):
+    try:
+        data = json.loads(row['data'])
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _course_info(conn, needle):
+    row = _content_row(conn, 'course', needle)
+    if not row:
+        return None
+    data = _content_data(row)
+    try:
+        modules = max(1, min(50, int(data.get('modules') or 0) or 1))
+    except (TypeError, ValueError):
+        modules = 1
+    return {'key': str(data.get('id') or row['key'] or row['id']), 'modules': modules}
+
+
+def _create_session(conn, user_id, kind, ref):
+    now = now_ms()
+    conn.execute('DELETE FROM progress_sessions WHERE expires < ?', (now,))
+    sid = secrets.token_urlsafe(12)
+    expires = now + SESSION_TTL_MS
+    conn.execute('INSERT INTO progress_sessions(sid, user_id, kind, ref, started, expires, created) '
+                 'VALUES (?, ?, ?, ?, ?, ?, ?)',
+                 (sid, int(user_id), kind, str(ref), now, expires, now))
+    return sid, expires
+
+
+def _get_session(conn, user_id, kind, ref, sid):
+    """Işjeň sessiýa (şol ulanyja we şol herekete degişli bolmaly)."""
+    sid = str(sid or '').strip()
+    if not sid:
+        return None
+    row = conn.execute('SELECT * FROM progress_sessions WHERE sid = ? AND user_id = ?',
+                       (sid, int(user_id))).fetchone()
+    if not row:
+        return None
+    if str(row['kind']) != kind or str(row['ref']) != str(ref):
+        return None
+    if int(row['expires']) < now_ms():
+        return None
+    return row
+
+
+def _elapsed_sec(sess):
+    return max(0.0, (now_ms() - int(sess['started'])) / 1000.0)
+
+
+def content_rooms_of(conn):
+    """Otag atlary (content kind=room; boş bolsa deslapky sanaw)."""
+    out = set()
+    for r in conn.execute("SELECT key, title, data FROM content WHERE kind = 'room'").fetchall():
+        try:
+            item = json.loads(r['data'])
+        except Exception:
+            item = {}
+        item = item if isinstance(item, dict) else {}
+        name = str(item.get('name') or item.get('title') or r['title'] or r['key'] or '').strip()
+        if name:
+            out.add(name)
+    if not out:
+        out = {'Elementary Group', 'English Lovers', 'Math Champions', 'General Chat'}
+    return out
+
+
+def start(conn, user_id, body):
+    """Sessiýa başladýar → (status, payload)."""
+    kind = str(body.get('kind') or '').strip()
+    ref = str(body.get('id') or '').strip()[:80]
+    if kind not in START_KINDS:
+        return 400, {'error': 'nädogry hereket görnüşi'}
+    if kind == 'course':
+        info = _course_info(conn, ref)
+        if not info:
+            return 404, {'error': 'kurs tapylmady'}
+        ref = info['key']
+    elif kind == 'lesson':
+        row = _content_row(conn, 'lesson', ref)
+        if not row:
+            return 404, {'error': 'sapak tapylmady'}
+        ref = str(row['key'] or row['id'])
+    else:
+        ref = kind
+    sid, expires = _create_session(conn, user_id, kind, ref)
+    conn.commit()
+    return 200, {'ok': True, 'sid': sid, 'expires': expires, 'kind': kind, 'ref': ref}
+
+
+def _award(conn, user_id, event_id, kind, entity):
+    if xp_svc.xp_insert(conn, user_id, event_id, kind, xp_svc.XP_AMOUNTS[kind], entity):
+        return xp_svc.XP_AMOUNTS[kind]
+    return 0
+
+
+def complete(conn, user, body):
+    """Hadysany tassyklaýar we XP ýazýar → (status, payload)."""
+    kind = str(body.get('kind') or '').strip()
+    if kind not in COMPLETE_KINDS:
+        return 400, {'error': 'nädogry hereket görnüşi'}
+    user_id = int(user['id'])
+    sid = body.get('sid')
+    awarded = 0
+
+    if kind == 'module':
+        index = valid.score_int(body.get('index'), 0, 49)
+        if index is None:
+            return 400, {'error': 'modul indeksi nädogry'}
+        info = _course_info(conn, body.get('id'))
+        if not info:
+            return 404, {'error': 'kurs tapylmady'}
+        if index >= info['modules']:
+            return 400, {'error': 'bu kursda beýle modul ýok'}
+        enrolled = conn.execute(
+            'SELECT 1 FROM enrollments WHERE user_id = ? AND course_id IN (?, ?)',
+            (user_id, str(body.get('id') or ''), info['key'])).fetchone()
+        if not enrolled:
+            return 403, {'error': 'bu kursa ýazylmadyňyz'}
+        sess = _get_session(conn, user_id, 'course', info['key'], sid)
+        if sess is None:
+            return 400, {'error': 'kurs sessiýasy tapylmady — sahypany täzeläň'}
+        if _elapsed_sec(sess) < cfg.XP_MODULE_MIN_SEC:
+            return 429, {'error': 'entek ir — moduly biraz soň belläň'}
+        awarded = _award(conn, user_id, 'module:%s:%d' % (info['key'], index), 'module', info['key'])
+
+    elif kind == 'video':
+        row = _content_row(conn, 'lesson', body.get('id'))
+        if not row:
+            return 404, {'error': 'sapak tapylmady'}
+        ref = str(row['key'] or row['id'])
+        watched = valid.score_int(body.get('watched'), 0, 24 * 3600)
+        if watched is None:
+            return 400, {'error': 'görlen wagt nädogry'}
+        sess = _get_session(conn, user_id, 'lesson', ref, sid)
+        if sess is None:
+            return 400, {'error': 'sapak sessiýasy tapylmady — sahypany täzeläň'}
+        elapsed = _elapsed_sec(sess)
+        if elapsed < cfg.XP_VIDEO_MIN_SEC:
+            return 429, {'error': 'wideo entek gutarmady'}
+        if watched > elapsed + 2:
+            return 400, {'error': 'görlen wagt hakyky wagt bilen gabat gelmeýär'}
+        awarded = _award(conn, user_id, 'video:' + ref, 'video', ref)
+
+    elif kind == 'collect':
+        row = _content_row(conn, 'book', body.get('id'))
+        if not row:
+            return 404, {'error': 'kitap tapylmady'}
+        awarded = _award(conn, user_id, 'collect:' + str(row['title'] or row['key'] or ''),
+                         'collect', str(row['title'] or row['key'] or ''))
+
+    elif kind == 'room':
+        name = str(body.get('id') or '').strip()[:120]
+        if name not in content_rooms_of(conn):
+            return 404, {'error': 'otag tapylmady'}
+        awarded = _award(conn, user_id, 'room:' + name, 'room', name)
+
+    elif kind == 'event':
+        row = _content_row(conn, 'event', body.get('id'))
+        if not row:
+            return 404, {'error': 'çäre tapylmady'}
+        title = str(row['title'] or row['key'] or '')
+        awarded = _award(conn, user_id, 'event:' + title, 'event', title)
+
+    elif kind == 'memory':
+        sess = _get_session(conn, user_id, 'memory', 'memory', sid)
+        if sess is None:
+            return 400, {'error': 'oýun sessiýasy tapylmady — oýny täzeden açyň'}
+        if _elapsed_sec(sess) < cfg.XP_GAME_MIN_SEC:
+            return 429, {'error': 'oýun entek gutarmady'}
+        if body.get('moves') is not None and valid.score_int(body.get('moves'), 1, MEMORY_MAX_MOVES) is None:
+            return 400, {'error': 'hereket sany nädogry'}
+        awarded = _award(conn, user_id, 'memory:first', 'memory', 'memory')
+
+    elif kind == 'math':
+        score = valid.score_int(body.get('score'), 0, MATH_MAX_SCORE)
+        if score is None:
+            return 400, {'error': 'netije nädogry'}
+        sess = _get_session(conn, user_id, 'math', 'math', sid)
+        if sess is None:
+            return 400, {'error': 'oýun sessiýasy tapylmady — oýny täzeden açyň'}
+        if _elapsed_sec(sess) < max(cfg.XP_GAME_MIN_SEC, score * 1.2):
+            return 429, {'error': 'netije hakykata gabat gelmeýär'}
+        awarded = xp_svc.math_award(conn, user_id, score)
+
+    # Ýeke ulanylýan sessiýalar (wideo, oýunlar) tassyklandan soň pozulýar.
+    # Kurs sessiýasy bolsa birnäçe modul üçin açyk galýar.
+    if kind in ('video', 'memory', 'math') and sid:
+        conn.execute('DELETE FROM progress_sessions WHERE sid = ? AND user_id = ?',
+                     (str(sid), user_id))
+    conn.commit()
+    return 200, {'ok': True, 'awarded': int(awarded), 'xp': xp_svc.xp_total(conn, user_id),
+                 'kind': kind}
+

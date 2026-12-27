@@ -125,6 +125,72 @@ class ChatTest(unittest.TestCase):
         status, _ = self.server.request('GET', '/api/rooms/messages?room=nope', token=token)
         self.assertEqual(status, 400)
 
+    # ---------- WS auth: bir gezeklik bilet (P1) ----------
+    def ticket(self, token):
+        return self.server.ok('POST', '/api/ws/ticket', {}, token=token)['ticket']
+
+    def test_ticket_connection(self):
+        ticket = self.ticket(self.t1)
+        ws = WsClient(self.server.port, '', ROOM)
+        ws.close()
+        ws = self.connect_ticket(ticket)
+        self.assertTrue(ws.open, ws.handshake)
+        try:
+            self.assertEqual(ws.wait_for('history')['room'], ROOM)
+        finally:
+            ws.close()
+
+    def test_ticket_is_single_use_and_not_the_session_token(self):
+        ticket = self.ticket(self.t1)
+        self.assertNotIn(self.t1, ticket)
+        first = self.connect_ticket(ticket)
+        self.assertTrue(first.open, first.handshake)
+        first.close()
+        second = self.connect_ticket(ticket)
+        self.assertFalse(second.open, 'bilet ikinji gezek ulanyldy')
+        self.assertIn('401', second.handshake)
+        second.close()
+
+    def test_ticket_requires_auth_and_expires(self):
+        status, _ = self.server.request('POST', '/api/ws/ticket', {})
+        self.assertEqual(status, 401)
+        ticket = self.ticket(self.t1)
+        self.server.sql('UPDATE ws_tickets SET expires = ? WHERE ticket = ?', (1, ticket))
+        ws = self.connect_ticket(ticket)
+        self.assertFalse(ws.open)
+        self.assertIn('401', ws.handshake)
+        ws.close()
+        ws = self.connect_ticket('ýok-bilet')
+        self.assertFalse(ws.open)
+        ws.close()
+
+    def test_logout_revokes_unused_tickets(self):
+        tok, _ = self.server.login('chat-logout@example.com')
+        ticket = self.ticket(tok)
+        self.server.ok('POST', '/api/logout', {}, token=tok)
+        ws = self.connect_ticket(ticket)
+        self.assertFalse(ws.open, 'çykyşdan soň bilet işleýär')
+        ws.close()
+
+    def test_token_in_url_can_be_disabled(self):
+        srv = TestServer(BILIM_WS_ALLOW_TOKEN='0')
+        try:
+            tok, _ = srv.login('chat-ticketon@example.com')
+            old = WsClient(srv.port, tok, ROOM)
+            self.assertFalse(old.open, 'token bilen WS açyldy (BILIM_WS_ALLOW_TOKEN=0)')
+            old.close()
+            ticket = srv.ok('POST', '/api/ws/ticket', {}, token=tok)['ticket']
+            ws = WsClient(srv.port, ticket, ROOM)   # ikinji parametr => ?token=
+            ws.close()
+            ws = WsClient(srv.port, '', ROOM, ticket=ticket)
+            self.assertTrue(ws.open, ws.handshake)
+            ws.close()
+        finally:
+            srv.stop()
+
+    def connect_ticket(self, ticket):
+        return WsClient(self.server.port, '', ROOM, ticket=ticket)
+
 
 if __name__ == '__main__':
     unittest.main()

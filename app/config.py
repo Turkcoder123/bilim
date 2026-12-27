@@ -58,6 +58,16 @@ ALLOW_DIRECT_AUTH = _bool('BILIM_ALLOW_DIRECT_AUTH', False)
 UPLOAD_DIR = _env('BILIM_UPLOAD_DIR', '').strip() or os.path.join(ROOT, 'uploads')
 DIAG_LOG = _env('BILIM_DIAG_LOG', '').strip() or os.path.join(ROOT, 'diag.log')
 
+# XP (server taraply hasaplanýar) — wagt derwezeleri (sekunt)
+XP_MODULE_MIN_SEC = _int('BILIM_XP_MODULE_MIN_SEC', 0, 0, 3600)
+XP_VIDEO_MIN_SEC = _int('BILIM_XP_VIDEO_MIN_SEC', 3, 0, 3600)
+XP_GAME_MIN_SEC = _int('BILIM_XP_GAME_MIN_SEC', 10, 0, 3600)
+
+# WebSocket: bir gezeklik bilet (ticket)
+WS_TICKET_TTL_SEC = _int('BILIM_WS_TICKET_TTL_SEC', 30, 5, 300)
+# Köne usul: token-y WS URL-inde kabul etmek (diňe gabatlyk üçin; 0 = diňe bilet)
+WS_ALLOW_TOKEN = _bool('BILIM_WS_ALLOW_TOKEN', True)
+
 # Çäkler
 MAX_BODY_BYTES = _int('BILIM_MAX_BODY_KB', 8000, 64, 65536) * 1024
 PROGRESS_MAX_BYTES = _int('BILIM_PROGRESS_MAX_KB', 400, 4, 4096) * 1024
@@ -69,6 +79,7 @@ CONTENT_MAX_BYTES = _int('BILIM_CONTENT_MAX_KB', 200, 4, 4096) * 1024
 RL_WINDOW_MS = _int('BILIM_RL_WINDOW_SEC', 600, 10, 86400) * 1000
 RL_PASSWORD_MAX = _int('BILIM_RL_PASSWORD_MAX', 8, 1, 100000)
 RL_IP_MAX = _int('BILIM_RL_IP_MAX', 40, 1, 1000000)
+RL_ACCESS_MAX = _int('BILIM_RL_ACCESS_MAX', 30, 1, 100000)
 
 # WebSocket
 WS_MAX_PAYLOAD = _int('BILIM_WS_MAX_PAYLOAD', 65536, 1024, 1048576)

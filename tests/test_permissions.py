@@ -127,15 +127,15 @@ class PermissionTest(unittest.TestCase):
         data = self.server.ok('POST', '/api/admin/codes',
                               {'purpose': 'invite', 'role': 'teacher', 'minutes': 30,
                                'shared': [item['_id'], 999999]}, token=admin)
-        row = self.server.sql('SELECT meta FROM access_codes WHERE code = ?',
-                              (data['code']['code'],), fetch=True)[0]
+        row = self.server.sql('SELECT meta FROM access_codes WHERE id = ?',
+                              (data['code']['id'],), fetch=True)[0]
         meta = json.loads(row['meta'] or '{}')
         self.assertEqual(meta.get('shared'), [item['_id']])
         course_code = self.server.ok('POST', '/api/admin/codes',
                                      {'purpose': 'course', 'courseId': item['id'], 'minutes': 30,
                                       'shared': [item['_id']], 'perms': ['users.view']}, token=admin)
-        row = self.server.sql('SELECT meta FROM access_codes WHERE code = ?',
-                              (course_code['code']['code'],), fetch=True)[0]
+        row = self.server.sql('SELECT meta FROM access_codes WHERE id = ?',
+                              (course_code['code']['id'],), fetch=True)[0]
         meta = json.loads(row['meta'] or '{}')
         self.assertNotIn('shared', meta)
         self.assertNotIn('perms', meta)

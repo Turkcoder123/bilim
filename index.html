@@ -16,20 +16,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
-<script>
-/* viewport meta ýok/ýitirilen bolsa (köne keşirlenen HTML) — derrew goýýarys */
-(function () {
-  var h = document.head;
-  if (!h) return;
-  if (!document.querySelector('meta[name="viewport"]')) {
-    var m = document.createElement('meta');
-    m.setAttribute('name', 'viewport');
-    m.setAttribute('content', 'width=device-width, initial-scale=1.0, viewport-fit=cover');
-    h.appendChild(m);
-  }
-  document.documentElement.classList.add('js');
-})();
-</script>
+<script src="boot.js"></script>
 </head>
 <body>
 <a class="skip" href="#main">Esasy bölüme geç</a>

@@ -1,5 +1,6 @@
 """Howpsuzlyk: başlyklar, gizli faýllar, göwde çäkleri, saglyk barlagy."""
 import json
+import re
 import unittest
 import urllib.error
 
@@ -94,6 +95,47 @@ class SecurityTest(unittest.TestCase):
         self.assertEqual(status, 200)
         import os
         self.assertTrue(os.path.exists(self.server.diag))
+
+    # ---------- CSP (P1): skriptler üçin unsafe-inline ýok ----------
+    def csp_parts(self):
+        self.server.raw_get('/index.html')
+        hdrs = {k.lower(): v for k, v in self.server.last_headers.items()}
+        csp = hdrs.get('content-security-policy', '')
+        parts = {}
+        for chunk in csp.split(';'):
+            chunk = chunk.strip()
+            if chunk:
+                parts[chunk.split(' ')[0]] = chunk
+        return csp, parts
+
+    def test_csp_forbids_inline_scripts(self):
+        csp, parts = self.csp_parts()
+        self.assertIn("default-src 'self'", csp)
+        self.assertIn("object-src 'none'", csp)
+        self.assertIn("frame-ancestors 'self'", csp)
+        self.assertNotIn('unsafe-eval', csp)
+        self.assertEqual(parts.get('script-src'), "script-src 'self'", parts.get('script-src'))
+        self.assertNotIn('unsafe-inline', parts.get('script-src', ''))
+        # Stil atributlary üçin `unsafe-inline` häzirlikçe diňe style-src-de
+        self.assertIn('unsafe-inline', parts.get('style-src', ''))
+        self.assertNotIn('*', parts.get('script-src', ''))
+
+    def test_pages_have_no_inline_scripts(self):
+        for path in ('/', '/index.html', '/index1.html', '/index5.html', '/index9.html',
+                     '/dizayn.html'):
+            status, body = self.server.raw_get(path)
+            self.assertEqual(status, 200, path)
+            text = body.decode('utf-8', 'replace')
+            for m in re.finditer(r'<script([^>]*)>', text):
+                self.assertIn('src=', m.group(1), '%s: inline <script> bar' % path)
+            self.assertNotIn('onclick=', text)
+            self.assertNotIn('javascript:', text)
+
+    def test_externalised_scripts_are_served(self):
+        for path, needle in (('/boot.js', 'viewport'), ('/mobmenu.js', 'menuBtn')):
+            status, body = self.server.raw_get(path)
+            self.assertEqual(status, 200, path)
+            self.assertIn(needle, body.decode('utf-8'))
 
 
 if __name__ == '__main__':

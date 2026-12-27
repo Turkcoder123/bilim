@@ -1,9 +1,9 @@
 // BILIM Education Center — service worker (PWA)
 // Stratehiýa: sahypa -> tor ileri (töwella keş); statiki faýllar -> keş ileri + arka planda täzele.
 // /api/* we /ws hiç haçan keşlenmeýär.
-const VERSION = 'bilim-v13';
+const VERSION = 'bilim-v14';
 const SHELL = [
-  '/', '/index.html', '/style.css', '/app.js', '/courses.js', '/books.js',
+  '/', '/index.html', '/style.css', '/boot.js', '/app.js', '/courses.js', '/books.js',
   '/manifest.webmanifest', '/qr.js',
   '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png',
   '/img/notebook-desk-1200.webp', '/img/photo-24-960.jpg',

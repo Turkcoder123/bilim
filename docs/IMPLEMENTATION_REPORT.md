@@ -291,3 +291,73 @@ synaglar täze serwere garşy işledildi (wagtlaýyn DB, `BILIM_MAIL_DEV=1`, `BI
 - **tapylan säwlik:** `CREATE INDEX … ON sessions(expires)` `SCHEMA`-nyň içinde bolup, köne DB-de
   (`expires` sütüni ýok wagty) `executescript` şowsuz bolýardy → indeksler `ALTER TABLE`-dan soň
   döredilýär. Bu barlak bolmasa önümçilikde serwer başlamazdy.
+
+---
+
+# Ikinci denetim (komut2.txt) — v1.1.0 → v1.2.0
+
+**PHASE:** P0 (XP bitewiligi + GPS) · P1 (CSP, access code, rate limit, upload, WS) · P2 (synag, arhitektura, synaglar)
+**STATUS:** COMPLETED (S9 arhitektura — bölekleýin)
+
+**PROBLEMS FOUND (kesgitlenen, setir salgylary bilen):**
+
+| ID | Kesgitlenildi | Kök sebäbi | Faýl / setir | Düzediş | Synag | Netije | Galan çäklendirme |
+|---|---|---|---|---|---|---|---|
+| S1 | ✅ | XP ösüş dokumanynyň diff-inden hasaplanýardy (`_award_progress_xp`), dokuman bolsa müşderiniňki | `server.py:1466` (`save_progress`), `app/services/progress.py` (täze) | XP diňe `/api/progress/start` + `/api/progress/complete`; dokuman XP bermeýär; wagt/çäk barlaglary | `tests/test_xp.py` (9) | PASS | hereketi başlatmak müşderiniň elinde (wideo hakyky görleniniň subutnamasy ýok) |
+| S2 | ✅ | koordinata aralygy barlanmaýardy; 360° süýşürme «0 m» berýärdi | `server.py:1765` (`haversine_m`), `app/security/validation.py` | lat −90..90, lng −180..180, NaN/Infinity ret; sessiýa we okuwçy koordinatalary barlanýar | `tests/test_geo.py` (6) | PASS | GPS hakyky ýerdediginiň subutnamasy däl |
+| S3 | ✅ | CSP-de `script-src … 'unsafe-inline'`, sahypalarda inline `<script>` | `server.py:2084`, `index.html:19`, `index1..9.html` | skriptler `boot.js` / `mobmenu.js`; `script-src 'self'` | `tests/test_security.py` (3) | PASS | `style-src` üçin `'unsafe-inline'` galýar |
+| S4 | ✅ | kodlar plaintext saklanýardy, sanawda görkezilýärdi | `app/services/access_codes.py`, `server.py:737,797,1380` | HMAC-SHA256 `code_hash`; plaintext diňe döredilende; migrasiýa #4 | `tests/test_access_codes.py` (9) | PASS | pepper ýitse kodlar işlemez (ätiýaçlyk gerek) |
+| S5 | ✅ | `allow()` sanap-soň ýazýardy (ayry-ayry ädimler) | `app/security/rate_limit.py:26–91`, `server.py:952` | `BEGIN IMMEDIATE` bitewi tranzaksiýa; `release()`; iç-içe tranzaksiýa ýok | `tests/test_ratelimit.py` (5) | PASS | — |
+| S6 | ✅ | kwota barlagy → faýl ýazmak → hat goşmak (arasynda gulp ýok) | `server.py:2531` (`api_upload`) | kwota ätiýaçlygy bitewi tranzaksiýada, soň `.tmp` + `os.replace`; säwlikde yzyna alma | `tests/test_uploads.py` (2) | PASS | — |
+| S7 | ✅ | WS uzak ömürli token-y URL-de kabul edýärdi | `server.py` (`ws_handshake`, `api_ws_ticket`), `app/services/ws_tickets.py`, `app.js` | bir gezeklik, 30 sekuntlyk bilet; çykyşda ýatyrylýar; `BILIM_WS_ALLOW_TOKEN` | `tests/test_chat.py` (5) | PASS | köne `?token=` gabatlyk üçin islege görä açyk |
+| S8 | ✅ | `answer` hemişe `correctIndex` gaýtarýardy | `server.py` (`exam_mode`, `api_exam_answer/finish`) | `formal` / `practice` tertibi serwerden; `review` gutaranda | `tests/test_exams.py` (2) | PASS | 2-nji synanyşyk `review`-den öwrenip bilýär (XP bir gezek) |
+| S9 | ✅ bölekleýin | iş logikasy `server.py`-de | `app/services/*`, `app/security/validation.py` | täze hyzmat modullary, handler-lar ýuka | ähli synaglar | PASS | galan domanlar (kurs, ýoklama, synag, çat, AI) henizem `server.py`-de |
+| S10 | ✅ | täze synag ýokdy | `tests/` | 87 → 128 synag, CI-iň üsti bilen işleýär | — | PASS | — |
+
+**ROOT CAUSE (umumy):** birinji tapgyrdan soň hem "serwer taraply hakykat" prinsipi doly
+berjaý edilmedi: ösüş dokumany arkaly gelýän signallar polat-ýaly ynamly hasaplandy, ädimler
+arasyndaky bäsdeşlik (count→insert, quota→write) goralmandy we UI üçin gerek bolan maglumatlar
+aç-açyk berilýärdi.
+
+**FILES CHANGED:**
+- täze: `app/services/xp.py`, `app/services/progress.py`, `app/services/access_codes.py`,
+  `app/services/ws_tickets.py`, `app/security/validation.py`, `boot.js`, `mobmenu.js`,
+  `tests/test_xp.py`, `tests/test_geo.py`, `tests/test_access_codes.py`, `tests/test_ratelimit.py`
+- üýtgän: `server.py`, `app.js`, `style.css`, `index.html`, `index1..9.html`, `sw.js`,
+  `app/config.py`, `app/security/rate_limit.py`, `tools/check_designs.mjs`,
+  `tests/{_support,test_chat,test_uploads,test_security,test_exams,test_permissions,test_progress}.py`
+
+**IMPLEMENTATION:** ýokardaky tablisada; goşmaça: `APP_VERSION = 1.2.0`, täze sazlamalar
+(`BILIM_XP_MODULE_MIN_SEC=0`, `BILIM_XP_VIDEO_MIN_SEC=3`, `BILIM_XP_GAME_MIN_SEC=10`,
+`BILIM_WS_TICKET_TTL_SEC=30`, `BILIM_WS_ALLOW_TOKEN=1`, `BILIM_RL_ACCESS_MAX=30`,
+`BILIM_CODE_PEPPER`).
+
+**TESTS ADDED:** 41 täze synag (87 → 128).
+
+**TEST RESULTS:**
+- `python3 -m compileall -q server.py app tests tools` → OK
+- `python3 -m unittest discover -s tests -p 'test_*.py'` → **128 tests, OK**
+- `node tools/check_designs.mjs` → **213 PASS / 0 FAIL** (barlag daşky `mobmenu.js` salgysyny hem
+  barlaýar, inline `<script>` ýokdugyny tassyklaýar)
+- `node --check` (app.js, courses.js, books.js, qr.js, sw.js, boot.js, mobmenu.js, tools/*.mjs) → OK
+- Daşarky toplumlar (wagtlaýyn DB, `BILIM_MAIL_DEV=1 BILIM_OWNER_EMAIL=owner@bilim.tm
+  BILIM_RL_PASSWORD_MAX=8`): `api-test.py` **119/119**, `audit-test.py` **69/69**,
+  `perm-att-log-test.py` **82/82**
+
+**REMAINING RISKS:** ýokardaky tablisanyň soňky sütuny + `docs/CODEBASE_AUDIT.md` →
+"Second review → Limitations".
+
+**NEXT ACTIONS:** galan hyzmatlary (`courses`, `attendance`, `exams`, `chat`, `ai`) hem
+`app/services/`-e geçirmek; WS üçin taýýar kitaphana geçmek; HttpOnly cookie + CSRF meýilnamasy;
+`style-src`-daky inline stilleri CSS klaslaryna geçirmek.
+
+### Daşarky synaglaryň täzelenişi (komut2 bilen bagly)
+
+Aşakdaky daşarky synaglar könе howpsuz aýratynlyklary garaşýardy — täze düzgüne laýyk täzelendi
+(ätiýaçlyk nusgalary `*.bak-xp`):
+
+1. `api-test.py`: `/api/data` arkaly kitap XP-si garaşylýardy → indi `/api/progress/complete` bilen
+   barlanýar; ösüş dokumanyň XP bermeýändigi hem tassyklandy.
+2. `audit-test.py`: modul/kitap XP-si → `/api/progress/*`; synag jogaby → `saved: true` + `finish`
+   `review`; möhleti geçirilen kod `id` boýunça täzelenýär (`code` indi hash).
+

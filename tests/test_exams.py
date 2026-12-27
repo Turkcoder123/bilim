@@ -60,7 +60,10 @@ class ExamTest(unittest.TestCase):
                 'POST', '/api/exams/attempt/%d/answer' % attempt,
                 {'index': q['i'], 'option': mine}, token=token)
             self.assertEqual(status, 200, ans)
-            self.assertEqual(ans['correct'], idx == 0)
+            # Resmi synag (güvenlik kody bar): netije synag gutarýança gizlin
+            self.assertTrue(ans.get('saved'), ans)
+            self.assertNotIn('correct', ans)
+            self.assertNotIn('correctIndex', ans)
         status, dup = self.server.request('POST', '/api/exams/attempt/%d/answer' % attempt,
                                           {'index': 0, 'option': 0}, token=token)
         self.assertEqual(status, 409)
@@ -68,6 +71,11 @@ class ExamTest(unittest.TestCase):
         self.assertEqual(fin['score'], 1)
         self.assertEqual(fin['total'], len(questions))
         self.assertEqual(fin['xp'], 10)
+        # Netijeler synag gutaranda berilýär (review)
+        self.assertEqual(len(fin['review']), len(questions))
+        self.assertTrue(fin['review'][0]['correct'])
+        self.assertFalse(fin['review'][1]['correct'])
+        self.assertIn('correctIndex', fin['review'][0])
         xp_after = fin['xpTotal']
         again = self.server.ok('POST', '/api/exams/attempt/%d/finish' % attempt, {}, token=token)
         self.assertTrue(again.get('already'))
@@ -126,6 +134,41 @@ class ExamTest(unittest.TestCase):
         status, data = self.server.request('POST', '/api/exams/attempt/%d/finish' % first['attemptId'],
                                            {}, token=token)
         self.assertEqual(status, 400)
+
+    def test_client_cannot_switch_formal_exam_to_practice(self):
+        token, _ = self.server.login('exam-switch@example.com')
+        status, res = self.server.request('POST', '/api/exams/%s/start' % EXAM_KEY,
+                                          {'id': EXAM_KEY, 'code': EXAM_CODE, 'mode': 'practice'},
+                                          token=token)
+        self.assertEqual(status, 200)
+        self.assertEqual(res.get('mode'), 'formal')
+        status, ans = self.server.request('POST', '/api/exams/attempt/%d/answer' % res['attemptId'],
+                                          {'index': 0, 'option': 0, 'mode': 'practice'}, token=token)
+        self.assertEqual(status, 200)
+        self.assertNotIn('correctIndex', ans, 'formal synagda jogap netijesi syzdy')
+
+    def test_practice_exam_shows_feedback(self):
+        """Güvenlik kody bolmadyk (türgenleşik) synagda jogap derrew barlanýar."""
+        owner, _ = self.server.login('boss@example.com')
+        item = self.server.ok('POST', '/api/admin/content', {
+            'kind': 'exam',
+            'data': {'id': 'ex-practice-test', 'title': 'Türgenleşik synagy', 'minutes': 10,
+                     'mode': 'practice',
+                     'questions': [{'q': '2 + 2 = ?', 'options': ['3', '4', '5', '6'],
+                                    'correct': 1}]}}, token=owner, expect=201)['item']
+        self.assertTrue(item['_id'])
+        token, _ = self.server.login('exam-practice@example.com')
+        status, res = self.server.request('POST', '/api/exams/ex-practice-test/start',
+                                          {'id': 'ex-practice-test', 'code': ''}, token=token)
+        self.assertEqual(status, 200, res)
+        self.assertEqual(res.get('mode'), 'practice')
+        q = res['questions'][0]
+        right = q['options'].index('4')
+        status, ans = self.server.request('POST', '/api/exams/attempt/%d/answer' % res['attemptId'],
+                                          {'index': 0, 'option': right}, token=token)
+        self.assertEqual(status, 200, ans)
+        self.assertTrue(ans.get('correct'))
+        self.assertEqual(ans.get('correctIndex'), right)
 
     def test_exam_results_cannot_be_forged_through_data(self):
         token, _ = self.server.login('exam-forge@example.com')

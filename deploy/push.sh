@@ -13,6 +13,7 @@ tar -czf "$TMP/bilim-src.tgz" -C "$HOME" \
   --exclude='bilim/bilim.db' --exclude='bilim/bilim.db-wal' --exclude='bilim/bilim.db-shm' \
   --exclude='bilim/uploads' --exclude='bilim/ai.local.json' --exclude='bilim/mail.local.json' \
   --exclude='bilim/owner.local.json' --exclude='bilim/diag.log' \
+  --exclude='bilim/codes.local.json' --exclude='*.local.json' \
   --exclude='bilim/__pycache__' bilim
 
 echo "== yükleniyor"

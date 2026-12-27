@@ -324,18 +324,7 @@ h1 { font-size: clamp(32px, 5.6vw, 58px); text-wrap: balance; }
   <a href="index.html#login">Hasabym</a>
   <a href="dizayn.html">Ähli dizaýnlar</a>
 </div>
-<script>
-  (function () {
-    var b = document.getElementById('menuBtn');
-    var m = document.getElementById('mobmenu');
-    if (!b || !m) return;
-    b.addEventListener('click', function () {
-      var open = m.hidden;
-      m.hidden = !open;
-      b.setAttribute('aria-expanded', String(open));
-    });
-  })();
-</script>
+<script src="mobmenu.js"></script>
 
 <nav class="dznav" aria-label="Dizaýn saýlawy">
   <span>Dizaýn</span>

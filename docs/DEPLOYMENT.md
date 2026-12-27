@@ -185,3 +185,46 @@ curl -s http://127.0.0.1:1234/api/health   # {"ok":true,"time":…,"version":"1.
 - **Çat goşundylary:** `uploads/…` salgysy bilen paýlaşylýar; faýlyň URL-inde tötel (random) at
   bar, ýöne aýratyn rugsat barlagy ýok — hususy faýl goýmak üçin niýetlenmändir.
 
+
+## 11. v1.2.0 goşmaçalary (ikinci howpsuzlyk tapgyry)
+
+### Täze sazlamalar
+
+| Üýtgeýän | Deslapky | Düşündiriş |
+|---|---|---|
+| `BILIM_CODE_PEPPER` | `codes.local.json` | access code hash-lary üçin HMAC açarı. **Üýtgetmäň!** Açar üýtgese ähli işjeň kodlar tapylmaz |
+| `BILIM_XP_MODULE_MIN_SEC` | `0` | modul XP-si üçin iň az wagt (sekunt) |
+| `BILIM_XP_VIDEO_MIN_SEC` | `3` | wideo XP-si üçin iň az wagt |
+| `BILIM_XP_GAME_MIN_SEC` | `10` | hafiza/arifmetika XP-si üçin iň az wagt |
+| `BILIM_WS_TICKET_TTL_SEC` | `30` | WS biletiň ömri (bir gezeklik) |
+| `BILIM_WS_ALLOW_TOKEN` | `1` | `0` = WS diňe bilet bilen (`?token=` gadagan) |
+
+### Üýtgeýän faýl: `codes.local.json`
+
+Server ilkinji gezek access code döredende (ýa-da migrasiýada) `codes.local.json` faýlyny
+awtomatik döredýär (`chmod 600`, git-e girmeýär, `deploy/push.sh` tarbolyna girmeýär).
+**Ätiýaçlyk nusgada (bilim.db bilen bilelikde) saklalyň** — ýogsa `access_codes.code_hash`
+digest-leri bilen deňeşdirip bolmaz. Nusga: `cp /root/bilim/codes.local.json /root/backup/`.
+
+### Täze API nokadlary
+
+| Metod | Ýol | Düşündiriş |
+|---|---|---|
+| `POST` | `/api/progress/start` | hereket sessiýasy (`course`, `lesson`, `memory`, `math`) → `sid` |
+| `POST` | `/api/progress/complete` | gutaran hereket → serwer barlap XP ýazýar (`awarded`, `xp`) |
+| `POST` | `/api/ws/ticket` | bir gezeklik, gysga ömürli WS bileti |
+
+`/api/data` (ösüş dokumany) indi **XP bermeýär** — diňe UI ýagdaýy.
+
+### Synag / täzelenme tertibi
+
+```sh
+python3 -m compileall -q server.py app tests tools
+python3 -m unittest discover -s tests -p 'test_*.py'      # 128 synag
+node tools/check_designs.mjs                              # 213 PASS
+```
+
+Migrasiýa #4 (access code-lary hashlemek) ilkinji restartda awtomatik işleýär; işjeň kodlar
+öz güýjünde galýar, ýöne admin panelinde köne kodlaryň **plaintext-i görkezilmez** (diňe
+`BILIM-••••-••••`). Täze kod döredilende bir gezek görkezilýär — ýazyp almaly.
+

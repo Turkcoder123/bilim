@@ -292,6 +292,41 @@ function saveData(d) {
 
 const XP = { enroll: 5, module: 15, quizPer: 10, collect: 10, video: 25, room: 5, event: 10, memory: 30, math: 5 };
 
+/* ---------- Serwer taraply XP hadysalary ----------------------------------
+   XP diňe serwerde hasaplanýar: hereket `/api/progress/start` bilen açylýar,
+   `/api/progress/complete` bilen tassyk edilýär; ösüş dokumany (`/api/data`)
+   XP bermeýär. Ýerli (server ýok) režimde köne usul — diňe demo. */
+const xpSessions = { course: '', courseId: '', lesson: '', lessonId: '', memory: '', math: '' };
+
+async function xpStart(kind, id) {
+  if (apiState.mode !== 'server' || !apiState.token) return '';
+  try {
+    const res = await api('/api/progress/start', { method: 'POST', body: { kind, id: id || '' } });
+    return (res && res.sid) ? res.sid : '';
+  } catch (e) { return ''; }
+}
+
+async function xpComplete(body) {
+  if (apiState.mode !== 'server' || !apiState.token) return null;
+  try {
+    const res = await api('/api/progress/complete', { method: 'POST', body });
+    if (res && typeof res.xp === 'number') {
+      const d = getData();
+      d.xp = res.xp;
+      if (typeof renderHome === 'function') renderHome();
+      if (typeof renderAccount === 'function') renderAccount();
+    }
+    return res || {};
+  } catch (err) { return (err && err.data) ? err.data : null; }
+}
+
+async function xpCourseSession(id) {
+  if (xpSessions.courseId === id && xpSessions.course) return xpSessions.course;
+  const sid = await xpStart('course', id);
+  if (sid) { xpSessions.course = sid; xpSessions.courseId = id; }
+  return sid;
+}
+
 /* Kullanıcı verisini değiştirir, kaydeder ve ilgili ekranları tazeler. */
 function mutate(fn, refresh = true) {
   if (!isLoggedIn()) { toast('Ilki bilen giriş ediň'); return null; }
@@ -1704,16 +1739,22 @@ function openCourse(id) {
   /* Modul belgileri: diňe ýazylan kursda işjeň */
   $$('[data-module]', coursePage).forEach(cb => {
     if (cb.disabled) return;
-    cb.addEventListener('change', () => {
+    cb.addEventListener('change', async () => {
       const idx = Number(cb.dataset.module);
+      const local = apiState.mode !== 'server';
       mutate(d => {
         const set = new Set(d.courses[id] || []);
-        if (cb.checked) { set.add(idx); d.xp += XP.module; }
-        else { set.delete(idx); d.xp = Math.max(0, d.xp - XP.module); }
+        if (cb.checked) { set.add(idx); if (local) d.xp += XP.module; }
+        else { set.delete(idx); if (local) d.xp = Math.max(0, d.xp - XP.module); }
         d.courses[id] = [...set].sort((a, b) => a - b);
       });
       openCourse(id);
-      if (cb.checked) toast('Modul tamamlandy · +' + XP.module + ' XP');
+      if (!cb.checked) return;
+      if (local) { toast('Modul tamamlandy · +' + XP.module + ' XP'); return; }
+      const sid = await xpCourseSession(id);
+      const res = await xpComplete({ kind: 'module', id, index: idx, sid });
+      if (res && res.awarded) toast('Modul tamamlandy · +' + res.awarded + ' XP');
+      else if (res && res.error) toast(res.error);
     });
   });
   showView('course');
@@ -1999,15 +2040,21 @@ document.addEventListener('click', e => {
   if (!isLoggedIn()) { showView('library'); return; }
   const title = btn.dataset.collect;
   let added = false;
+  const local = apiState.mode !== 'server';
   mutate(d => {
     d.collection = d.collection || [];
     const i = d.collection.indexOf(title);
-    if (i >= 0) { d.collection.splice(i, 1); d.xp = Math.max(0, d.xp - XP.collect); }
-    else { d.collection.push(title); d.xp += XP.collect; added = true; }
+    if (i >= 0) { d.collection.splice(i, 1); if (local) d.xp = Math.max(0, d.xp - XP.collect); }
+    else { d.collection.push(title); if (local) d.xp += XP.collect; added = true; }
   });
   renderBooks();
   if (currentBook && $('#view-book') && $('#view-book').classList.contains('active')) openBook(currentBook);
-  toast(added ? '«' + title + '» kolleksiýa goşuldy · +' + XP.collect + ' XP' : '«' + title + '» kolleksiýadan aýryldy');
+  if (!added) { toast('«' + title + '» kolleksiýadan aýryldy'); return; }
+  if (local) { toast('«' + title + '» kolleksiýa goşuldy · +' + XP.collect + ' XP'); return; }
+  xpComplete({ kind: 'collect', id: title }).then(res => {
+    if (res && res.awarded) toast('«' + title + '» kolleksiýa goşuldy · +' + res.awarded + ' XP');
+    else toast('«' + title + '» kolleksiýa goşuldy');
+  });
 });
 
 /* ------------------------------------------------------------
@@ -2156,6 +2203,7 @@ async function renderQuizResult() {
   let gained = score * XP.quizPer;
   let best = 0;
   let serverMode = false;
+  let review = null;
 
   if (apiState.mode === 'server' && quizAttempt) {
     /* Server mody: netije we XP diňe serwerden (dogaplar serwerde barlanýar) */
@@ -2166,6 +2214,7 @@ async function renderQuizResult() {
       total = Number(fin.total || total);
       gained = Number(fin.xp || 0);
       best = Number(fin.best || score);
+      review = Array.isArray(fin.review) ? fin.review : null;
       if (remote.data) {
         remote.data.exams = remote.data.exams || {};
         remote.data.exams[quizExamId] = {
@@ -2210,6 +2259,7 @@ async function renderQuizResult() {
       <div class="score">${score} / ${total}</div>
       <p>${esc(note)}</p>
       <p>Iň gowy netije: ${best} / ${total} · +${gained} XP</p>
+      ${review ? `<p class="quiz-review">${review.map(r => `<span class="${r.correct ? 'ok' : 'no'}">${r.i + 1}${r.correct ? ' ✓' : (r.answered ? ' ✗' : ' —')}</span>`).join(' ')}</p>` : ''}
       <div class="form-foot">
         <button class="btn primary" id="quiz-restart" type="button">Täzeden başla</button>
         <button class="btn ghost" type="button" data-goto="exams">Synaglar</button>
@@ -2253,6 +2303,12 @@ document.addEventListener('click', async e => {
         const res = await api('/api/exams/attempt/' + quizAttempt.id + '/answer', {
           method: 'POST', body: { index: (item.i !== undefined ? item.i : quizIndex), option: picked }
         });
+        if (res && res.saved) {
+          /* Resmi synag: dogry jogap synag gutarýança görkezilmeýär */
+          opt.classList.add('selected');
+          if (fb) fb.textContent = 'Jogap ýazga alyndy';
+          return;
+        }
         const right = Number(res.correctIndex);
         if (opts[right]) opts[right].classList.add('correct');
         if (res.correct) {
@@ -2436,7 +2492,7 @@ async function checkExamCode(e) {
       examGate.fails = 0;
       closeModal();
       toast('Kod dogry — synag başlaýar');
-      quizAttempt = { id: res.attemptId, questions: res.questions || [], ends: res.ends, total: res.total || 0 };
+      quizAttempt = { id: res.attemptId, questions: res.questions || [], ends: res.ends, total: res.total || 0, mode: res.mode || 'formal' };
       openExam(ex.id, true);
     } catch (err) {
       if (err && err.status === 403) { examCodeFail(errEl, input, 'Güvenlik kody nädogry. Mugallymyňyzdan takykladyň.'); return; }
@@ -2662,20 +2718,31 @@ function saveVideoProgress() {
 
 function finishLesson() {
   let first = false;
+  const local = apiState.mode !== 'server';
   mutate(d => {
     d.video = d.video || {};
     const prev = d.video[currentLessonId] || { done: false };
     d.video[currentLessonId] = { pos: lessonVideo ? (lessonVideo.duration || 0) : 0, done: true };
-    if (!prev.done) { d.xp += XP.video; first = true; }
+    if (!prev.done && local) { d.xp += XP.video; first = true; }
   }, false);
   renderHome(); renderMyCourses(); renderCourses();
   renderLessons(); updateLessonState();
-  toast(first ? 'Sapak gutardy · +' + XP.video + ' XP' : 'Sapak gutardy');
+  if (local) { toast(first ? 'Sapak gutardy · +' + XP.video + ' XP' : 'Sapak gutardy'); return; }
+  const sid = xpSessions.lessonId === currentLessonId ? xpSessions.lesson : '';
+  const watched = Math.round(lessonVideo ? (lessonVideo.currentTime || 0) : 0);
+  xpComplete({ kind: 'video', id: currentLessonId, sid, watched }).then(res => {
+    if (res && res.awarded) toast('Sapak gutardy · +' + res.awarded + ' XP');
+    else if (res && res.error) toast('Sapak gutardy · ' + res.error);
+    else toast('Sapak gutardy');
+  });
 }
 
 function loadLesson(id, autoplay) {
   const lesson = lessonById(id);
   currentLessonId = lesson.id;
+  if (apiState.mode === 'server') {
+    xpStart('lesson', lesson.id).then(sid => { xpSessions.lesson = sid; xpSessions.lessonId = lesson.id; });
+  }
   if (lessonTitle) lessonTitle.textContent = lesson.title;
   if (lessonSub) lessonSub.textContent = lesson.sub;
 
@@ -3034,6 +3101,7 @@ if (roomList) {
         } catch (err) { toast('Otag üýtgemedi'); return; }
         renderRooms();
         toast('«' + name + '» otagyna goşuldyňyz');
+        xpComplete({ kind: 'room', id: name });
         return;
       }
       mutate(d => { if (!d.rooms.includes(name)) { d.rooms.push(name); d.xp += XP.room; } }, false);
@@ -3158,16 +3226,24 @@ function renderMemory() {
 function openMemory() {
   newMemory();
   renderMemory();
+  if (apiState.mode === 'server') xpStart('memory').then(sid => { xpSessions.memory = sid; });
 }
 
 function memWin() {
   mem.won = true;
+  const local = apiState.mode !== 'server';
   mutate(d => {
     d.memory.best = d.memory.best == null ? mem.moves : Math.min(d.memory.best, mem.moves);
-    d.xp += XP.memory;
+    if (local) d.xp += XP.memory;
   });
   renderMemory();
-  toast('Hafiza oýny utdum · +' + XP.memory + ' XP');
+  if (local) { toast('Hafiza oýny utdum · +' + XP.memory + ' XP'); return; }
+  xpComplete({ kind: 'memory', moves: mem.moves, sid: xpSessions.memory }).then(res => {
+    xpSessions.memory = '';
+    if (res && res.awarded) toast('Hafiza oýny utdum · +' + res.awarded + ' XP');
+    else if (res && res.error) toast('Hafiza oýny utdum · ' + res.error);
+    else toast('Hafiza oýny utdum');
+  });
 }
 
 function memClick(id) {
@@ -3264,6 +3340,7 @@ function openMath() {
   mathGame = { round: 0, total: 10, score: 0, locked: false, q: null };
   nextMathQuestion();
   renderMath();
+  if (apiState.mode === 'server') xpStart('math').then(sid => { xpSessions.math = sid; });
 }
 
 function mathAnswer(value) {
@@ -3291,20 +3368,27 @@ function mathAnswer(value) {
 
 function mathFinish() {
   const g = mathGame;
-  const gained = g.score * XP.math;
+  const local = apiState.mode !== 'server';
+  const gained = local ? g.score * XP.math : 0;
   let best = 0;
   mutate(d => {
     d.math = d.math || { best: 0 };
     d.math.best = Math.max(d.math.best || 0, g.score);
-    d.xp += gained;
+    if (local) d.xp += gained;
     best = d.math.best;
   });
   renderHome(); renderMyCourses(); renderCourses();
-  openModal('Mental arifmetik', `
+  const show = gainedLocal => openModal('Mental arifmetik', `
     <p class="math-q">${g.score} / ${g.total}</p>
-    <p class="empty-hint">Iň gowy netije: ${best} / ${g.total} · +${gained} XP</p>
+    <p class="empty-hint">Iň gowy netije: ${best} / ${g.total}${gainedLocal ? ' · +' + gainedLocal + ' XP' : ''}</p>
     <div class="form-foot"><button class="btn primary sm" type="button" id="math-restart">Täzeden oýna</button></div>`);
-  toast('Mental arifmetik · +' + gained + ' XP');
+  if (local) { show(gained); toast('Mental arifmetik · +' + gained + ' XP'); return; }
+  show(0);
+  xpComplete({ kind: 'math', score: g.score, sid: xpSessions.math }).then(res => {
+    xpSessions.math = '';
+    if (res && res.awarded) { show(res.awarded); toast('Mental arifmetik · +' + res.awarded + ' XP'); }
+    else if (res && res.error) toast('Mental arifmetik · ' + res.error);
+  });
 }
 
 /* ------------------------------------------------------------
@@ -3444,12 +3528,18 @@ document.addEventListener('click', e => {
   const title = joinBtn.dataset.event;
   if (!isLoggedIn()) return;
   let first = false;
+  const local = apiState.mode !== 'server';
   mutate(d => {
-    if (!d.events.includes(title)) { d.events.push(title); d.xp += XP.event; first = true; }
+    if (!d.events.includes(title)) { d.events.push(title); if (local) d.xp += XP.event; first = true; }
   }, false);
   renderEvents(); renderHome();
   if (currentEvent === title && $('#view-event') && $('#view-event').classList.contains('active')) openEvent(title);
-  if (first) toast('Çärä ýazyldyňyz · +' + XP.event + ' XP');
+  if (!first) return;
+  if (local) { toast('Çärä ýazyldyňyz · +' + XP.event + ' XP'); return; }
+  xpComplete({ kind: 'event', id: title }).then(res => {
+    if (res && res.awarded) toast('Çärä ýazyldyňyz · +' + res.awarded + ' XP');
+    else toast('Çärä ýazyldyňyz');
+  });
 });
 
 /* ------------------------------------------------------------
@@ -4097,12 +4187,12 @@ function renderAdminCodes() {
   acList.innerHTML = adminCodesCache.length ? adminCodesCache.map(c => `
     <article class="ac-row">
       <div class="ac-main">
-        <b class="ac-code" translate="no">${esc(c.code)}</b>
+        <b class="ac-code" translate="no">${esc(c.code || 'BILIM-••••-••••')}</b>
         <span class="ac-meta">${c.purpose === 'course' ? ('Kurs: ' + esc(c.courseTitle || c.courseId || '—')) : esc(roleName(c.role))} · ${c.usesLeft} / ${c.usesTotal} ulanyş · ${c.minutesLeft} minut · ${esc(c.createdByName || '—')}${c.note ? ' · ' + esc(c.note) : ''}</span>
       </div>
       <span class="ac-badge ${c.status === 'active' ? 'active' : ''}">${esc(codeStatusLabel(c))}</span>
       <div class="ac-actions">
-        <button class="btn ghost sm" type="button" data-ac-qr="${esc(c.code)}">QR</button>
+        ${c.code ? `<button class="btn ghost sm" type="button" data-ac-qr="${esc(c.code)}">QR</button>` : ''}
         ${c.status === 'active' ? `<button class="btn ghost sm" type="button" data-ac-revoke="${c.id}">Iptal</button>` : ''}
       </div>
     </article>`).join('') : '<p class="empty-hint">Heniz kod ýok. Ýokardaky formadan dörediň.</p>';
@@ -4319,7 +4409,8 @@ if (acForm) {
     }
     try {
       const res = await api('/api/admin/codes', { method: 'POST', body });
-      toast('Kod döredildi: ' + res.code.code);
+      /* Plaintext kod diňe döredilen pursatda görkezilýär (soň saklanan hash okalmaz) */
+      toast('Kod döredildi: ' + res.code.code + ' — ýazyp alyň, soň görkezilmez');
       await loadAdminData();
       showCodeQr(res.code.code);
     } catch (err) {
@@ -5315,15 +5406,27 @@ function showTyping(name) {
   }, 1600);
 }
 
-function wsConnect(room) {
+async function wsConnect(room) {
   if (apiState.mode !== 'server' || typeof WebSocket !== 'function' || !apiState.token) return;
   wsClose();
   chat.room = room;
   chat.messages = [];
   chat.online = 0;
   chat.names = [];
+  /* Auth: uzak ömürli token URL-de däl — bir gezeklik, gysga ömürli bilet */
+  let ticket = '';
+  try {
+    const tk = await api('/api/ws/ticket', { method: 'POST', body: {} });
+    ticket = (tk && tk.ticket) || '';
+  } catch (e) { ticket = ''; }
+  if (!ticket) {
+    chat.connected = false;
+    renderChatParts();
+    chat.retryTimer = setTimeout(() => { if (chat.room === room) wsConnect(room); }, 3000);
+    return;
+  }
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  const url = proto + '://' + location.host + '/ws?token=' + encodeURIComponent(apiState.token) +
+  const url = proto + '://' + location.host + '/ws?ticket=' + encodeURIComponent(ticket) +
     '&room=' + encodeURIComponent(room);
   let ws;
   try { ws = new WebSocket(url); } catch (e) { chat.connected = false; renderChatParts(); return; }

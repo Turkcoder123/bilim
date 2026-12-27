@@ -12,6 +12,9 @@ mail.local.json
 # Baş ýönetim (owner) e-poçtasy: diňe şu enjamda. Nusga: owner.example.json
 owner.local.json
 
+# Access code-laryň HMAC açarı (awtomatik döredilýär) — git-e girmeýär
+codes.local.json
+
 # Ulanyjylaryň ýüklän faýllary
 uploads/
 

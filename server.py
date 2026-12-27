@@ -33,14 +33,19 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-# Modulýar bölekler (app/): sazlamalar, parol, sessiýa, rate limit, log
+# Modulýar bölekler (app/): sazlamalar, parol, sessiýa, rate limit, log, hyzmatlar
 from app import config as cfg                                    # noqa: E402
 from app import logs as applog                                   # noqa: E402
 from app.auth import sessions as session_store                   # noqa: E402
 from app.security import passwords as pwhash                     # noqa: E402
+from app.security import validation as valid                     # noqa: E402
 from app.security.rate_limit import RateLimiter                  # noqa: E402
+from app.services import access_codes as code_svc                # noqa: E402
+from app.services import progress as progress_svc              # noqa: E402
+from app.services import ws_tickets as ws_tickets                # noqa: E402
+from app.services import xp as xp_svc                            # noqa: E402
 
-APP_VERSION = '1.1.0'
+APP_VERSION = '1.2.0'
 DB_PATH = cfg.DB_PATH
 # Dağıtım için: BILIM_HOST (örn. '::' = IPv4 + IPv6) ve BILIM_PORT ortam değişkenleri.
 # Yerel kullanım aynen kalır:  python3 server.py [port]  → 0.0.0.0:1234
@@ -281,6 +286,7 @@ CREATE TABLE IF NOT EXISTS email_codes (
 CREATE TABLE IF NOT EXISTS access_codes (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   code TEXT UNIQUE NOT NULL,
+  code_hash TEXT,
   role TEXT NOT NULL DEFAULT 'student',
   purpose TEXT NOT NULL DEFAULT 'invite',
   uses_total INTEGER NOT NULL DEFAULT 1,
@@ -430,6 +436,26 @@ CREATE TABLE IF NOT EXISTS uploads (
   FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_uploads_user ON uploads(user_id, created);
+CREATE TABLE IF NOT EXISTS progress_sessions (
+  sid TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  ref TEXT NOT NULL DEFAULT '',
+  started INTEGER NOT NULL,
+  expires INTEGER NOT NULL,
+  created INTEGER NOT NULL,
+  FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_progress_sessions_user ON progress_sessions(user_id, kind, ref);
+CREATE TABLE IF NOT EXISTS ws_tickets (
+  ticket TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL,
+  created INTEGER NOT NULL,
+  expires INTEGER NOT NULL,
+  used INTEGER NOT NULL DEFAULT 0,
+  FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_ws_tickets_expires ON ws_tickets(expires);
 """
 
 UPLOAD_DIR = cfg.UPLOAD_DIR
@@ -629,10 +655,14 @@ def _owner_emails():
 
 OWNER_EMAILS = _owner_emails()
 
-# Access code: BILIM-XXXX-XXXX (karışmayan nyşanlar), ömri iň köp 60 minut
-ACCESS_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
-ACCESS_TTL_MAX_MIN = 60
-ACCESS_USES_MAX = 5000
+# Access code: BILIM-XXXX-XXXX (app/services/access_codes.py — plaintext saklanmaýar)
+ACCESS_ALPHABET = code_svc.ACCESS_ALPHABET
+ACCESS_TTL_MAX_MIN = code_svc.ACCESS_TTL_MAX_MIN
+ACCESS_USES_MAX = code_svc.ACCESS_USES_MAX
+normalize_access_code = code_svc.normalize_access_code
+find_access_code = code_svc.find_access_code
+consume_access_code = code_svc.consume_access_code
+new_access_code = code_svc.new_access_code
 
 
 class _DbHandle:
@@ -704,6 +734,11 @@ def init_db():
         acols = {r['name'] for r in conn.execute('PRAGMA table_info(access_codes)')}
         if acols and 'meta' not in acols:
             conn.execute("ALTER TABLE access_codes ADD COLUMN meta TEXT NOT NULL DEFAULT '{}'")
+        if acols and 'code_hash' not in acols:
+            conn.execute('ALTER TABLE access_codes ADD COLUMN code_hash TEXT')
+        # Kod hashlary üçin ýeke-täk indeks (köne DB-de sütun goşulandan SOŇ)
+        conn.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_access_codes_hash '
+                     'ON access_codes(code_hash)')
         ecols = {r['name'] for r in conn.execute('PRAGMA table_info(email_codes)')}
         if 'access_code' not in ecols:
             conn.execute('ALTER TABLE email_codes ADD COLUMN access_code TEXT')
@@ -759,7 +794,28 @@ def run_migrations(conn):
         conn.execute('UPDATE sessions SET expires = created + ? WHERE expires IS NULL',
                      (cfg.SESSION_TTL_MS,))
         mark(3)
-    # 4: köne parol hash-lary (prefixsiz) hereketde goldanýar — parol üýtgände
+    # 4: access code-lar: plaintext `code` → HMAC-SHA256 `code_hash`, plaintext pozulýar.
+    #    Işjeň kodlar ÖÝ GÜÝJÜNI ÝITIRMEÝÄR (hash şol bir kodyň özi üçin hasaplanýar).
+    #    `email_codes.access_code` (garaşýan giriş) → `id:<access_codes.id>`.
+    if 4 not in applied:
+        for r in conn.execute("SELECT id, code, code_hash FROM access_codes").fetchall():
+            plain = str(r['code'] or '').strip()
+            if plain and not (r['code_hash'] or ''):
+                digest = code_svc.code_digest(plain)
+                # `code` sütüni NOT NULL + UNIQUE — plaintext ýerine `h:<digest>` galýar
+                conn.execute('UPDATE access_codes SET code_hash = ?, code = ? WHERE id = ?',
+                             (digest, 'h:' + digest, r['id']))
+        for r in conn.execute("SELECT email, access_code FROM email_codes "
+                              "WHERE access_code IS NOT NULL AND access_code <> ''").fetchall():
+            ref = str(r['access_code'])
+            if ref.startswith('id:'):
+                continue
+            row = conn.execute('SELECT id FROM access_codes WHERE code_hash = ?',
+                               (code_svc.code_digest(code_svc.normalize_access_code(ref) or ref),)).fetchone()
+            conn.execute('UPDATE email_codes SET access_code = ? WHERE email = ?',
+                         ('id:%d' % row['id'] if row else None, r['email']))
+        mark(4)
+    # 5: köne parol hash-lary (prefixsiz) hereketde goldanýar — parol üýtgände
     #    ýa-da şowly girişden soň awtomatik täzelenýär, maglumat ýitmeýär.
     conn.commit()
 
@@ -767,23 +823,9 @@ def run_migrations(conn):
 # ----------------------------------------------------------------------
 # XP ulgamy — XP diňe serwerde, hadysalar (xp_events) esasynda hasaplanýar
 # ----------------------------------------------------------------------
-XP_AMOUNTS = {'enroll': 5, 'module': 15, 'collect': 10, 'video': 25, 'room': 5, 'event': 10,
-              'memory': 30, 'math': 5, 'exam': 10}
-XP_DAILY_LIMIT = {'memory': 3, 'math': 3}
-
-
-def xp_total(conn, user_id):
-    row = conn.execute('SELECT COALESCE(SUM(amount), 0) AS n FROM xp_events WHERE user_id = ?',
-                       (user_id,)).fetchone()
-    return int(row['n'] or 0)
-
-
-def xp_insert(conn, user_id, event_id, kind, amount, entity=''):
-    """Hadysany bir gezek ýazýar (event_id boýunça takrarlanma bolmaýar)."""
-    cur = conn.execute(
-        'INSERT OR IGNORE INTO xp_events(user_id, event_id, kind, amount, entity, created) VALUES (?, ?, ?, ?, ?, ?)',
-        (int(user_id), str(event_id)[:80], str(kind)[:30], int(amount), str(entity or '')[:120], now_ms()))
-    return cur.rowcount > 0
+XP_AMOUNTS = xp_svc.XP_AMOUNTS
+xp_total = xp_svc.xp_total
+xp_insert = xp_svc.xp_insert
 
 
 def _content_has(conn, kind, needle):
@@ -808,6 +850,19 @@ def _course_modules(conn, candle):
 # Sınav (synag) — soraglar we dogry jogap serwerde; synag sessiýasy (attempt)
 # ----------------------------------------------------------------------
 EXAM_GRACE_MS = 15000       # synag jogabyny/tamamlamasyny ibermek üçin tor gijigine çydamly arakesme
+
+
+def exam_mode(item):
+    """Synag tertibi: `formal` (dogry jogaplar gutarýança gizlin) ýa-da `practice`.
+
+    Tertip diňe mazmundan (serwer tarapyndan) kesgitlenýär — müşderi üýtgedip
+    bilmez. `mode` görkezilmese: güvenlik kody bar bolsa `formal`.
+    """
+    item = item if isinstance(item, dict) else {}
+    mode = str(item.get('mode') or '').strip().lower()
+    if mode in ('formal', 'practice'):
+        return mode
+    return 'formal' if str(item.get('code') or '').strip() else 'practice'
 
 
 def exam_bank(item):
@@ -870,7 +925,7 @@ RL_LIMITS = {
     'verify_ip': (cfg.RL_IP_MAX, AUTH_RL_WINDOW),
     'verify_mail': (10, AUTH_RL_WINDOW),
     'code_ip': (30, AUTH_RL_WINDOW),
-    'access_ip': (30, AUTH_RL_WINDOW),
+    'access_ip': (cfg.RL_ACCESS_MAX, AUTH_RL_WINDOW),
     'enroll_u': (20, AUTH_RL_WINDOW),
     'checkin_u': (30, AUTH_RL_WINDOW),
     'upload_u': (40, AUTH_RL_WINDOW),
@@ -878,6 +933,7 @@ RL_LIMITS = {
     'exam_u': (20, AUTH_RL_WINDOW),
     'chat_u': (30, 10 * 1000),
     'diag_ip': (30, 60 * 1000),
+    'ws_ticket': (60, 60 * 1000),
 }
 
 
@@ -894,11 +950,19 @@ def rl_hit(conn, key, window=None):
 
 
 def rl_allow(conn, kind, ident):
-    """(hereket, açar) üçin sanap-goý: çäk ýetmedik bolsa True."""
+    """(hereket, açar) üçin ATOMIK sanap-goý: çäk ýetmedik bolsa bellik goýýar we True.
+
+    `RateLimiter.allow()` öz tranzaksiýasyny (`BEGIN IMMEDIATE`) açýar ýa-da
+    çagyryjynyň eýýäm açyk tranzaksiýasynyň içinde işleýär — şonuň üçin bu ýerde
+    `commit()` çagyrylmaýar.
+    """
     limit, window = RL_LIMITS.get(kind, (AUTH_RL_MAX, AUTH_RL_WINDOW))
-    ok = RateLimiter(conn).allow('%s:%s' % (kind, ident), limit, window)
-    conn.commit()
-    return ok
+    return RateLimiter(conn).allow('%s:%s' % (kind, ident), limit, window)
+
+
+def rl_release(conn, kind, ident):
+    """Üstünlikli bolan hereketiň soňky belligini yzyna alýar (hasaba alynmaz)."""
+    return RateLimiter(conn).release('%s:%s' % (kind, ident))
 
 
 # ----------------------------------------------------------------------
@@ -1045,77 +1109,6 @@ def ensure_user_code(conn, row):
     conn.execute('UPDATE users SET code = ? WHERE id = ?', (gen_user_code(conn, row['role']), row['id']))
     conn.commit()
     return conn.execute('SELECT * FROM users WHERE id = ?', (row['id'],)).fetchone()
-
-
-def normalize_access_code(raw):
-    """'bilim abcd 1234' → 'BILIM-ABCD-1234' (nädogry bolsa '')."""
-    s = re.sub(r'[^A-Za-z0-9]', '', str(raw or '')).upper()
-    if not s.startswith('BILIM') or len(s) != 13:
-        return ''
-    body = s[5:]
-    return 'BILIM-%s-%s' % (body[:4], body[4:])
-
-
-def find_access_code(conn, raw):
-    """(row, error) — işjeň, möhleti gutarmadyk, ulanyş haky bar kod."""
-    code = normalize_access_code(raw)
-    if not code:
-        return None, 'Access code nädogry formatda'
-    row = conn.execute('SELECT * FROM access_codes WHERE code = ?', (code,)).fetchone()
-    if not row:
-        return None, 'Access code tapylmady'
-    if int(row['revoked']):
-        return None, 'Access code işjeň däl'
-    if int(row['uses_left']) <= 0:
-        return None, 'Access code-yň ulanyş haky gutardy'
-    if int(row['expires']) < now_ms():
-        return None, 'Access code-yň möhleti gutardy'
-    return row, None
-
-
-def consume_access_code(conn, code):
-    """Kodyň bir ulanyşyny atomik usulda sarp edýär (bäsdeşlik howpsuz).
-
-    Diňe `uses_left > 0` bolsa azalýar; üstünlikli bolsa True.
-    """
-    cur = conn.execute(
-        'UPDATE access_codes SET uses_left = uses_left - 1 WHERE code = ? AND uses_left > 0', (code,))
-    conn.commit()
-    return cur.rowcount > 0
-
-
-def new_access_code(conn, role, minutes, uses, created_by, note='', purpose='invite', course_id=None, meta=None):
-    """Täze access code döredýär. (row, error) gaýtarýar."""
-    if role not in ('admin', 'teacher', 'student'):
-        return None, 'nädogry rol'
-    try:
-        minutes = int(minutes)
-    except (TypeError, ValueError):
-        minutes = ACCESS_TTL_MAX_MIN
-    if minutes < 1 or minutes > ACCESS_TTL_MAX_MIN:
-        return None, 'Möhlet 1–%d minut bolmaly' % ACCESS_TTL_MAX_MIN
-    try:
-        uses = int(uses)
-    except (TypeError, ValueError):
-        uses = 1
-    if uses < 1 or uses > ACCESS_USES_MAX:
-        return None, 'Ulanyş sany 1–%d bolmaly' % ACCESS_USES_MAX
-    now = now_ms()
-    for _ in range(50):
-        left = ''.join(secrets.choice(ACCESS_ALPHABET) for _ in range(4))
-        right = ''.join(secrets.choice(ACCESS_ALPHABET) for _ in range(4))
-        code = 'BILIM-%s-%s' % (left, right)
-        if conn.execute('SELECT 1 FROM access_codes WHERE code = ?', (code,)).fetchone():
-            continue
-        cur = conn.execute(
-            'INSERT INTO access_codes(code, role, purpose, uses_total, uses_left, expires, created_by, '
-            'created_by_name, created, note, course_id, meta) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            (code, role, purpose, uses, uses, now + minutes * 60000, created_by['id'],
-             created_by.get('name') or '', now, str(note or '')[:120], course_id,
-             json.dumps(meta or {}, ensure_ascii=False)))
-        conn.commit()
-        return conn.execute('SELECT * FROM access_codes WHERE id = ?', (cur.lastrowid,)).fetchone(), None
-    return None, 'Kod generasiýasy başartmady'
 
 
 # ----------------------------------------------------------------------
@@ -1365,33 +1358,31 @@ def apply_code_shares(conn, user, code_row):
     conn.commit()
 
 
-def row_access_code(row):
-    now = now_ms()
-    left = int(row['uses_left'])
-    exp = int(row['expires'])
-    if int(row['revoked']):
-        status = 'revoked'
-    elif left <= 0:
-        status = 'used'
-    elif exp < now:
-        status = 'expired'
-    else:
-        status = 'active'
+def _access_code_by_ref(conn, ref):
+    """`email_codes.access_code` salgysy → `access_codes` haty.
+
+    Täze görnüş: `id:<id>`. Köne görnüş (gabatlyk üçin): plaintext kod — hash
+    arkaly tapylýar.
+    """
+    ref = str(ref or '').strip()
+    if not ref:
+        return None
+    if ref.startswith('id:'):
+        try:
+            return conn.execute('SELECT * FROM access_codes WHERE id = ?', (int(ref[3:]),)).fetchone()
+        except ValueError:
+            return None
+    digest = code_svc.code_digest(code_svc.normalize_access_code(ref) or ref)
+    return conn.execute('SELECT * FROM access_codes WHERE code_hash = ? ORDER BY id DESC LIMIT 1',
+                        (digest,)).fetchone()
+
+
+def row_access_code(row, plain=None):
+    """Kodyň UI görnüşi (plaintext diňe döredilen pursatda berilýär)."""
     meta = _json_or_empty(row['meta'] if 'meta' in row.keys() else '{}')
-    return {
-        'id': row['id'], 'code': row['code'], 'role': row['role'], 'purpose': row['purpose'],
-        'usesTotal': int(row['uses_total']), 'usesLeft': left, 'expires': exp,
-        'minutesLeft': max(0, int((exp - now) / 60000)),
-        'createdBy': row['created_by'], 'createdByName': row['created_by_name'] or '',
-        'created': row['created'], 'revoked': bool(row['revoked']), 'note': row['note'] or '',
-        'status': status,
-        'courseId': row['course_id'] or '',
-        'meta': meta,
-        'permGrant': meta.get('perms') or [], 'permDeny': meta.get('deny') or [],
-        'shared': meta.get('shared') or [],
-        'perms': sorted(effective_perms(row['role'], {'grant': meta.get('perms') or [],
-                                                      'deny': meta.get('deny') or []})),
-    }
+    perms = sorted(effective_perms(row['role'], {'grant': meta.get('perms') or [],
+                                                'deny': meta.get('deny') or []}))
+    return code_svc.row_access_code(row, plain=plain, perms=perms)
 
 
 def user_for_token(token):
@@ -1472,89 +1463,6 @@ def _as_list(value):
     return [str(x) for x in value] if isinstance(value, list) else []
 
 
-def _award_progress_xp(conn, user_id, old, new):
-    """Ösüşdäki hakyky üýtgeşmelerden XP hadysalaryny ýazýar (XP diňe serwerde).
-
-    enroll (täze ýazylma), module (ýazylan kursda dogry indeksli modul), collect (kitap),
-    room (otag), event (çäre), video (gutaran sapak), memory (ilkinji ýeňiş),
-    math (iň gowy netijäniň ösüşi).
-    """
-    old = old if isinstance(old, dict) else {}
-    new = new if isinstance(new, dict) else {}
-
-    old_courses = old.get('courses') if isinstance(old.get('courses'), dict) else {}
-    new_courses = new.get('courses') if isinstance(new.get('courses'), dict) else {}
-    for cid, marks in new_courses.items():
-        info = _course_info(conn, cid)
-        if not info:
-            continue
-        enrolled = conn.execute(
-            'SELECT 1 FROM enrollments WHERE user_id = ? AND course_id IN (?, ?)',
-            (user_id, str(cid), info['key'])).fetchone()
-        if not enrolled:
-            continue
-        prev = set()
-        for x in _as_list(old_courses.get(cid)):
-            try:
-                prev.add(int(x))
-            except ValueError:
-                pass
-        for x in _as_list(marks):
-            try:
-                idx = int(x)
-            except ValueError:
-                continue
-            if idx < 0 or idx >= info['modules'] or idx in prev:
-                continue
-            xp_insert(conn, user_id, 'module:%s:%d' % (info['key'], idx), 'module',
-                      XP_AMOUNTS['module'], info['key'])
-
-    for title in _as_list(new.get('collection')):
-        if title in _as_list(old.get('collection')):
-            continue
-        if _content_has(conn, 'book', title):
-            xp_insert(conn, user_id, 'collect:' + title, 'collect', XP_AMOUNTS['collect'], title)
-
-    rooms_now = content_rooms()
-    for name in _as_list(new.get('rooms')):
-        if name in _as_list(old.get('rooms')):
-            continue
-        if name in rooms_now:
-            xp_insert(conn, user_id, 'room:' + name, 'room', XP_AMOUNTS['room'], name)
-
-    for title in _as_list(new.get('events')):
-        if title in _as_list(old.get('events')):
-            continue
-        if _content_has(conn, 'event', title):
-            xp_insert(conn, user_id, 'event:' + title, 'event', XP_AMOUNTS['event'], title)
-
-    old_video = old.get('video') if isinstance(old.get('video'), dict) else {}
-    new_video = new.get('video') if isinstance(new.get('video'), dict) else {}
-    for lid, info in new_video.items():
-        prev = old_video.get(lid) if isinstance(old_video.get(lid), dict) else {}
-        if not (isinstance(info, dict) and info.get('done')) or prev.get('done'):
-            continue
-        if _content_has(conn, 'lesson', lid):
-            xp_insert(conn, user_id, 'video:' + str(lid), 'video', XP_AMOUNTS['video'], str(lid))
-
-    old_mem = old.get('memory') if isinstance(old.get('memory'), dict) else {}
-    new_mem = new.get('memory') if isinstance(new.get('memory'), dict) else {}
-    if new_mem.get('best') is not None and old_mem.get('best') is None:
-        xp_insert(conn, user_id, 'memory:first', 'memory', XP_AMOUNTS['memory'], 'memory')
-
-    old_math = old.get('math') if isinstance(old.get('math'), dict) else {}
-    new_math = new.get('math') if isinstance(new.get('math'), dict) else {}
-    try:
-        old_best = int(old_math.get('best') or 0)
-        new_best = int(new_math.get('best') or 0)
-    except (TypeError, ValueError):
-        old_best = new_best = 0
-    if new_best > old_best:
-        gap = min(10, new_best) - min(10, old_best)
-        if gap > 0:
-            xp_insert(conn, user_id, 'math:best:%d' % new_best, 'math', gap * XP_AMOUNTS['math'], str(new_best))
-
-
 def save_progress(user, data, rev=None):
     """Ösüşi saklaýar. `xp` we `exams` diňe serwerden; `rev` — optimistik barlag.
 
@@ -1595,7 +1503,6 @@ def save_progress(user, data, rev=None):
         if isinstance(enroll, dict):
             _apply_enroll(conn, user_id, role, enroll)
 
-        _award_progress_xp(conn, user_id, old_data, clean)
 
         new_rev = (cur_rev + 1) if old_row else 1
         conn.execute(
@@ -1856,14 +1763,26 @@ ATT_CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 
 
 def haversine_m(lat1, lng1, lat2, lng2):
-    """Iki nokat aralygyndaky uzaklyk (metr)."""
+    """Iki nokat aralygyndaky uzaklyk (metr).
+
+    Koordinatalar hökman dogry aralykda bolmaly (giňlik -90..90, uzunlyk
+    -180..180) we sonly (NaN/Infinity kabul edilmeýär). Näsazlyk bolsa -1 —
+    bu «hasap edip bolmady» diýmekdir, hiç haçan «0 metr» däl.
+    """
+    pair1 = valid.coords_pair(lat1, lng1)
+    pair2 = valid.coords_pair(lat2, lng2)
+    if pair1 is None or pair2 is None:
+        return -1
     try:
         r = 6371000.0
-        p1, p2 = math.radians(float(lat1)), math.radians(float(lat2))
+        p1, p2 = math.radians(pair1[0]), math.radians(pair2[0])
         dp = p2 - p1
-        dl = math.radians(float(lng2) - float(lng1))
+        dl = math.radians(pair2[1] - pair1[1])
         a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
-        return int(round(2 * r * math.asin(min(1.0, math.sqrt(a)))))
+        dist = 2 * r * math.asin(min(1.0, math.sqrt(a)))
+        if not math.isfinite(dist):
+            return -1
+        return int(round(dist))
     except (TypeError, ValueError):
         return -1
 
@@ -2157,10 +2076,14 @@ class Handler(SimpleHTTPRequestHandler):
                   '.ico', '.pdf', '.mp4', '.webm', '.mp3', '.ogg', '.wav', '.woff', '.woff2', '.ttf')
     STATIC_DIRS = ('icons/', 'img/', 'video/', 'books/', 'uploads/')
     STATIC_ROOT_FILES = ('index.html', 'manifest.webmanifest', 'sw.js', 'app.js', 'style.css',
-                         'courses.js', 'books.js', 'qr.js')
+                         'courses.js', 'books.js', 'qr.js', 'boot.js', 'mobmenu.js')
+    # CSP: skriptler diňe daşky faýllardan (`'self'`) — inline <script> ýok,
+    # `unsafe-inline` ýa-da `unsafe-eval` ulanylmaýar. Stil atributlary
+    # (`style="..."`, app.js-de döredilýär) üçin `style-src`-da `'unsafe-inline'`
+    # häzirlikçe galýar (geljekde CSS klaslaryna geçiriljek).
     CSP = ("default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; "
            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-           "font-src 'self' https://fonts.gstatic.com data:; script-src 'self' 'unsafe-inline'; "
+           "font-src 'self' https://fonts.gstatic.com data:; script-src 'self'; "
            "connect-src 'self'; frame-src 'self'; worker-src 'self'; object-src 'none'; "
            "base-uri 'self'; form-action 'self'; frame-ancestors 'self'")
 
@@ -2403,9 +2326,20 @@ class Handler(SimpleHTTPRequestHandler):
                     with db() as conn:
                         conn.execute('DELETE FROM sessions WHERE token = ?', (token,))
                         conn.commit()
+                    if who:
+                        # Ulanylmadyk WS biletleri hem ýatyrylýar
+                        with db() as conn:
+                            ws_tickets.revoke_for_user(conn, who['id'])
                 log_activity(who, 'auth.logout', 'user', (who or {}).get('email', ''),
                              {}, self._client_ip())
                 return self._send_json(200, {'ok': True})
+
+            if path == '/api/progress/start' and method == 'POST':
+                return self.api_progress_start()
+            if path == '/api/progress/complete' and method == 'POST':
+                return self.api_progress_complete()
+            if path == '/api/ws/ticket' and method == 'POST':
+                return self.api_ws_ticket()
 
             if path == '/api/me' and method == 'GET':
                 user = self._require_user()
@@ -2628,24 +2562,58 @@ class Handler(SimpleHTTPRequestHandler):
             return self._send_json(415, {'error': 'Faýl görnüşi rugsat edilmeýär'})
         if not upload_content_ok(mime, blob):
             return self._send_json(415, {'error': 'Faýlyň mazmuny görnüşine gabat gelmeýär'})
-        # Ulanyjy kwotasy (ýerli arhiw çägi)
-        with db() as conn:
-            used = conn.execute('SELECT COALESCE(SUM(size), 0) AS n, COUNT(*) AS c FROM uploads '
-                                'WHERE user_id = ?', (user['id'],)).fetchone()
-            if int(used['n']) + len(blob) > cfg.UPLOAD_QUOTA_BYTES:
-                return self._send_json(413, {'error': 'Ýerli arhiw çägi doldy (%d MB)'
-                                                      % (cfg.UPLOAD_QUOTA_BYTES // 1048576)})
-            if int(used['c']) + 1 > cfg.UPLOAD_MAX_FILES:
-                return self._send_json(413, {'error': 'Faýl sanynyň çägi doldy'})
-        os.makedirs(UPLOAD_DIR, exist_ok=True)
-        fname = secrets.token_hex(10) + '.' + ext
-        with open(os.path.join(UPLOAD_DIR, fname), 'wb') as fh:
-            fh.write(blob)
-        with db() as conn:
-            conn.execute('INSERT INTO uploads(user_id, fname, name, mime, size, created) '
-                         'VALUES (?, ?, ?, ?, ?, ?)',
-                         (user['id'], fname, name, mime, len(blob), now_ms()))
-            conn.commit()
+        # 1) Kwotany ÄTIÝAÇLANDYRMAK: bitewi tranzaksiýada barlanýar we `uploads`
+        #    haty goşulýar (ätiýaçlyk). Faýl diňe şondan soň ýazylýar — şeýlelikde
+        #    bir wagtda gelen ýüklemeler kwotadan geçip bilmeýär.
+        fname = None
+        for _ in range(5):
+            candidate = secrets.token_hex(10) + '.' + ext
+            try:
+                with db(immediate=True) as conn:
+                    used = conn.execute(
+                        'SELECT COALESCE(SUM(size), 0) AS n, COUNT(*) AS c FROM uploads '
+                        'WHERE user_id = ?', (user['id'],)).fetchone()
+                    if int(used['n']) + len(blob) > cfg.UPLOAD_QUOTA_BYTES:
+                        return self._send_json(413, {'error': 'Ýerli arhiw çägi doldy (%d MB)'
+                                                              % (cfg.UPLOAD_QUOTA_BYTES // 1048576)})
+                    if int(used['c']) + 1 > cfg.UPLOAD_MAX_FILES:
+                        return self._send_json(413, {'error': 'Faýl sanynyň çägi doldy'})
+                    conn.execute('INSERT INTO uploads(user_id, fname, name, mime, size, created) '
+                                 'VALUES (?, ?, ?, ?, ?, ?)',
+                                 (user['id'], candidate, name, mime, len(blob), now_ms()))
+                    conn.commit()
+                fname = candidate
+                break
+            except sqlite3.IntegrityError:
+                continue        # at çaknyşdy — başga at bilen gaýtala
+        if not fname:
+            return self._send_json(500, {'error': 'Faýl ady döredilip bilmedi'})
+
+        # 2) Faýly ýazmak: wagtlaýyn at → atomik geçiriş. Säwlik bolsa
+        #    ätiýaçlyk hem yzyna alynýar, ýarym ýazylan faýl galmaýar.
+        final_path = os.path.join(UPLOAD_DIR, fname)
+        tmp_path = os.path.join(UPLOAD_DIR, '.tmp-' + fname)
+        try:
+            os.makedirs(UPLOAD_DIR, exist_ok=True)
+            with open(tmp_path, 'wb') as fh:
+                fh.write(blob)
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.replace(tmp_path, final_path)
+        except Exception as exc:  # noqa: BLE001
+            applog.error('upload.write_failed', uid=user['id'], error=applog.redact(repr(exc))[:200])
+            for path in (tmp_path, final_path):
+                try:
+                    if os.path.exists(path):
+                        os.remove(path)
+                except OSError:
+                    pass
+            with db() as conn:
+                conn.execute('DELETE FROM uploads WHERE user_id = ? AND fname = ?',
+                             (user['id'], fname))
+                conn.commit()
+            return self._send_json(500, {'error': 'Faýl ýazylmady'})
+
         log_activity(user, 'file.upload', 'upload', fname, {'name': name, 'size': len(blob), 'type': mime},
                      self._client_ip())
         return self._send_json(200, {
@@ -2786,14 +2754,14 @@ class Handler(SimpleHTTPRequestHandler):
 
             is_owner = email in OWNER_EMAILS
             ip_rl = self._client_ip()
-            if rl_blocked(conn, 'pw:' + email) or rl_blocked(conn, 'ip:' + ip_rl, AUTH_RL_IP_MAX):
+            # Atomik çäklendirme: her synanyşyk hasaba alynýar; diňe üstünlikli
+            # bolanda yzyna alynýar (aşakda `rl_release`).
+            if not rl_allow(conn, 'login_ip', ip_rl) or not rl_allow(conn, 'login_pw', email):
                 return self._send_json(429, {'error': 'Köp nädogry synanyşyk. 10 minutdan soň synanyşyň'})
             code_row = None
             if access_raw:
                 code_row, cerr = find_access_code(conn, access_raw)
                 if cerr:
-                    rl_hit(conn, 'pw:' + email)
-                    rl_hit(conn, 'ip:' + ip_rl)
                     return self._send_json(400, {'error': cerr})
                 if not is_owner and code_row['role'] != role:
                     return self._send_json(400, {
@@ -2802,8 +2770,6 @@ class Handler(SimpleHTTPRequestHandler):
 
             if row is not None:
                 if not verify_password(password, row['salt'], row['hash']):
-                    rl_hit(conn, 'pw:' + email)
-                    rl_hit(conn, 'ip:' + ip_rl)
                     applog.warn('auth.fail', reason='bad_password', ip=ip_rl)
                     return self._send_json(401, {'error': 'parol nädogry'})
                 # Parol syýasaty diňe TÄZE hasaplar üçin; köne hasaplar işläp dur.
@@ -2818,6 +2784,9 @@ class Handler(SimpleHTTPRequestHandler):
                     return self._send_json(403, {'error': 'Bu rol üçin access code gerek'})
                 pw_problem = pwhash.password_problem(password, cfg.PASSWORD_MIN_LEN)
                 if pw_problem:
+                    # Parol syýasaty boýunça ret = hüjüm däl -> synanyşyk hasaba alynmaýar
+                    rl_release(conn, 'login_pw', email)
+                    rl_release(conn, 'login_ip', ip_rl)
                     return self._send_json(400, {'error': pw_problem})
 
             pending = None
@@ -2830,6 +2799,9 @@ class Handler(SimpleHTTPRequestHandler):
                 pending_rehash = row['id']
             else:
                 pending_rehash = None
+            # Şu ýere ýetdik = parol we rol barlaglary geçdi -> bellik yzyna alynýar
+            rl_release(conn, 'login_pw', email)
+            rl_release(conn, 'login_ip', ip_rl)
 
         if pending_rehash:
             # Parol dogry tassyklandy — hashyň parametrlerini açarsyz täzeläp goýýarys
@@ -2854,7 +2826,7 @@ class Handler(SimpleHTTPRequestHandler):
                         row = conn.execute('SELECT * FROM users WHERE id = ?', (row['id'],)).fetchone()
                     row = ensure_user_code(conn, row)
                 if code_row is not None:
-                    if not consume_access_code(conn, code_row['code']):
+                    if not consume_access_code(conn, code_row['code_hash']):
                         return self._send_json(409, {'error': 'Kodyň ulanyş haky gutardy'})
                     apply_course_code(conn, row, code_row)
                     row = apply_code_perms(conn, row, code_row)
@@ -2873,7 +2845,7 @@ class Handler(SimpleHTTPRequestHandler):
             role=final_role,
             pw_salt=pending['salt'] if pending else None,
             pw_hash=pending['hash'] if pending else None,
-            access_code=code_row['code'] if code_row is not None else None,
+            access_code=('id:%d' % code_row['id']) if code_row is not None else None,
         )
         if err:
             return self._send_json(429, {'error': err})
@@ -2902,7 +2874,7 @@ class Handler(SimpleHTTPRequestHandler):
             row, err = find_access_code(conn, body.get('code', ''))
             if err:
                 return self._send_json(400, {'error': err})
-        info = row_access_code(row)
+        info = row_access_code(row, plain=code_svc.normalize_access_code(body.get('code', '')))
         return self._send_json(200, {
             'ok': True, 'code': info['code'], 'role': info['role'],
             'usesLeft': info['usesLeft'], 'minutesLeft': info['minutesLeft'],
@@ -2969,9 +2941,9 @@ class Handler(SimpleHTTPRequestHandler):
                     conn.commit()
                     user = conn.execute('SELECT * FROM users WHERE id = ?', (user['id'],)).fetchone()
             if row['access_code']:
-                crow = conn.execute('SELECT * FROM access_codes WHERE code = ?', (row['access_code'],)).fetchone()
+                crow = _access_code_by_ref(conn, row['access_code'])
                 if crow is not None:
-                    if not consume_access_code(conn, row['access_code']):
+                    if not consume_access_code(conn, crow['code_hash']):
                         conn.execute('DELETE FROM email_codes WHERE email = ?', (email,))
                         conn.commit()
                         return self._send_json(409, {'error': 'Kodyň ulanyş haky gutardy. Täzeden giriş ediň.'})
@@ -3130,6 +3102,42 @@ class Handler(SimpleHTTPRequestHandler):
                   'joined': name in mine, 'online': online.get(name, 0)}
                  for name, base in content_rooms().items()]
         return self._send_json(200, {'rooms': rooms})
+
+    # ---------- Ösüş hadysalary (XP diňe serwer tarapyndan berilýär) ----------
+    def api_progress_start(self):
+        """Hereket sessiýasyny başladýar (`sid`) — XP şol sessiýa bilen tassyk edilýär."""
+        user = self._require_user()
+        if not user:
+            return
+        body = self._read_json()
+        with db(immediate=True) as conn:
+            status, payload = progress_svc.start(conn, user['id'], body)
+        return self._send_json(status, payload)
+
+    def api_progress_complete(self):
+        """Hereket gutardy → serwer barlaýar we XP ýazýar (idempotent)."""
+        user = self._require_user()
+        if not user:
+            return
+        body = self._read_json()
+        with db(immediate=True) as conn:
+            status, payload = progress_svc.complete(conn, user, body)
+        if status == 200 and payload.get('awarded'):
+            log_activity(user, 'xp.award', 'xp', payload.get('kind', ''),
+                         {'awarded': payload.get('awarded'), 'xp': payload.get('xp')}, self._client_ip())
+        return self._send_json(status, payload)
+
+    def api_ws_ticket(self):
+        """WebSocket üçin bir gezeklik, gysga ömürli bilet berýär."""
+        user = self._require_user()
+        if not user:
+            return
+        with db() as conn:
+            if not rl_allow(conn, 'ws_ticket', user['id']):
+                return self._send_json(429, {'error': 'Kän synanyşyk. Biraz wagt geçip synanyşyň'})
+            ticket, expires = ws_tickets.issue(conn, user['id'], cfg.WS_TICKET_TTL_SEC * 1000)
+        return self._send_json(200, {'ok': True, 'ticket': ticket, 'expires': expires,
+                                     'ttl': cfg.WS_TICKET_TTL_SEC})
 
     def api_room_messages(self, parsed):
         """Otag habarlaryny sahypalap bermek (köne taryh üçin; WS diňe soňky 60-y berýär)."""
@@ -3359,10 +3367,12 @@ class Handler(SimpleHTTPRequestHandler):
             radius = max(ATT_GEO_MIN_M, min(ATT_GEO_MAX_M, radius))
             lat = lng = None
             if geo_on:
-                try:
-                    lat, lng = float(body.get('lat')), float(body.get('lng'))
-                except (TypeError, ValueError):
-                    return self._send_json(400, {'error': 'Konum gerek (lat/lng) — ýa-da konum moduny öçüriň'})
+                pair = valid.coords_pair(body.get('lat'), body.get('lng'))
+                if pair is None:
+                    return self._send_json(400, {
+                        'error': 'Konum nädogry: lat -90..+90, lng -180..+180 bolmaly '
+                                 '— ýa-da konum moduny öçüriň'})
+                lat, lng = pair
             try:
                 minutes = int(body.get('minutes') or 45)
             except (TypeError, ValueError):
@@ -3441,12 +3451,16 @@ class Handler(SimpleHTTPRequestHandler):
                 sets.append('geo_on = ?')
                 vals.append(on)
                 if on:
-                    try:
-                        lat, lng = float(body.get('lat')), float(body.get('lng'))
-                    except (TypeError, ValueError):
-                        lat, lng = row['lat'], row['lng']
-                    if lat is None or lng is None:
+                    if body.get('lat') is not None or body.get('lng') is not None:
+                        pair = valid.coords_pair(body.get('lat'), body.get('lng'))
+                        if pair is None:
+                            return self._send_json(400, {
+                                'error': 'Konum nädogry: lat -90..+90, lng -180..+180 bolmaly'})
+                    else:
+                        pair = valid.coords_pair(row['lat'], row['lng'])
+                    if pair is None:
                         return self._send_json(400, {'error': 'Konum gerek (lat/lng)'})
+                    lat, lng = pair
                     sets.append('lat = ?')
                     vals.append(lat)
                     sets.append('lng = ?')
@@ -3591,13 +3605,18 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._send_json(409, {'error': 'Eýýäm bellenildi', 'mark': self._mark_payload(prev)})
             lat = lng = dist = None
             if int(srow['geo_on']):
-                try:
-                    lat, lng = float(body.get('lat')), float(body.get('lng'))
-                except (TypeError, ValueError):
-                    return self._send_json(400, {'error': 'Konum gerek — geolokasiýa rugsat beriň'})
-                if srow['lat'] is None or srow['lng'] is None:
-                    return self._send_json(400, {'error': 'Sessiýada konum merkezi ýok'})
-                dist = haversine_m(lat, lng, srow['lat'], srow['lng'])
+                given = body.get('lat') is not None and body.get('lng') is not None
+                pair = valid.coords_pair(body.get('lat'), body.get('lng')) if given else None
+                if pair is None:
+                    if not given:
+                        return self._send_json(400, {'error': 'Konum gerek — geolokasiýa rugsat beriň'})
+                    return self._send_json(400, {
+                        'error': 'Konum nädogry: lat -90..+90, lng -180..+180 bolmaly'})
+                lat, lng = pair
+                center = valid.coords_pair(srow['lat'], srow['lng'])
+                if center is None:
+                    return self._send_json(400, {'error': 'Sessiýada konum merkezi nädogry'})
+                dist = haversine_m(lat, lng, center[0], center[1])
                 if dist < 0 or dist > int(srow['radius_m']):
                     return self._send_json(403, {
                         'error': 'Konum daşda: %s m (ruhsat: %s m)' % (dist, srow['radius_m']),
@@ -3714,6 +3733,7 @@ class Handler(SimpleHTTPRequestHandler):
                 "UPDATE exam_attempts SET status = 'abandoned' "
                 "WHERE user_id = ? AND exam_key = ? AND status = 'open'",
                 (user['id'], str(item.get('id') or key)))
+            mode = exam_mode(item)
             cur = conn.execute(
                 'INSERT INTO exam_attempts(user_id, exam_key, exam_title, started, ends, order_json, answers_json, '
                 'status, total) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -3724,8 +3744,20 @@ class Handler(SimpleHTTPRequestHandler):
         log_activity(user, 'exam.start', 'exam', str(item.get('id') or key), {'attempt': aid}, self._ip())
         return self._send_json(200, {
             'ok': True, 'attemptId': aid, 'ends': now + minutes * 60000, 'minutes': minutes,
-            'total': len(stored),
+            'total': len(stored), 'mode': mode,
             'questions': [{'i': i, 'q': q['q'], 'options': q['options']} for i, q in enumerate(stored)]})
+
+    def _exam_is_formal(self, conn, attempt_row):
+        """Synag sessiýasynyň resmi (formal) tertipdemi?"""
+        crow = conn.execute("SELECT data FROM content WHERE kind = 'exam' AND (key = ? OR CAST(id AS TEXT) = ?)",
+                            (str(attempt_row['exam_key']), str(attempt_row['exam_key']))).fetchone()
+        if not crow:
+            return False
+        try:
+            item = json.loads(crow['data'])
+        except Exception:
+            item = {}
+        return exam_mode(item) == 'formal'
 
     def api_exam_answer(self, aid):
         """Bir soraga jogap: netije serwerde barlanýar (dogry indeks diňe jogapdan soň)."""
@@ -3758,7 +3790,10 @@ class Handler(SimpleHTTPRequestHandler):
             if idx < 0 or idx >= len(order):
                 return self._send_json(400, {'error': 'nädogry sorag'})
             answers = _json_or_empty(at['answers_json'])
+            formal = self._exam_is_formal(conn, at)
             if str(idx) in answers:
+                if formal:
+                    return self._send_json(409, {'error': 'Bu soraga jogap berlendi'})
                 return self._send_json(409, {'error': 'Bu soraga jogap berlenedi', 'result': answers[str(idx)]})
             q = order[idx]
             correct_idx = int(q.get('correct') or 0)
@@ -3769,6 +3804,9 @@ class Handler(SimpleHTTPRequestHandler):
             conn.execute('UPDATE exam_attempts SET answers_json = ? WHERE id = ?',
                          (json.dumps(answers, ensure_ascii=False), aid))
             conn.commit()
+        if formal:
+            # Resmi synag: netije diňe synag gutarandan soň (finish) berilýär
+            return self._send_json(200, {'ok': True, 'saved': True, 'formal': True})
         return self._send_json(200, dict({'ok': True}, **res))
 
     def api_exam_finish(self, aid):
@@ -3819,8 +3857,15 @@ class Handler(SimpleHTTPRequestHandler):
             exam_key = at['exam_key']
         log_activity(user, 'exam.finish', 'exam', exam_key,
                      {'score': score, 'total': total, 'xp': xp_awarded}, self._ip())
+        review = []
+        for i, q in enumerate(order):
+            a = answers.get(str(i)) if isinstance(answers.get(str(i)), dict) else {}
+            review.append({'i': i, 'answered': str(i) in answers,
+                           'correct': bool(a.get('correct')),
+                           'correctIndex': int(q.get('correct') or 0)})
         return self._send_json(200, {'ok': True, 'score': score, 'total': total, 'xp': xp_awarded,
-                                     'best': best, 'plays': int(plays), 'xpTotal': xp_t, 'gained': gained})
+                                     'best': best, 'plays': int(plays), 'xpTotal': xp_t,
+                                     'gained': gained, 'review': review})
 
     # ---------- XP geçmişi, reýting we admin gözegçiligi ----------
     def api_xp_history(self):
@@ -4130,19 +4175,20 @@ class Handler(SimpleHTTPRequestHandler):
                     uses = 1
             else:
                 uses = int(uses)
-            row, err = new_access_code(
+            row, plain_code, err = new_access_code(
                 conn, role, minutes, uses, user,
                 note=str(body.get('note', '') or ''), purpose=purpose,
                 course_id=(course_id or None), meta=meta)
             if err:
                 return self._send_json(400, {'error': err})
-        log_activity(user, 'code.create', 'code', row['code'],
+        log_activity(user, 'code.create', 'code', 'id:%d' % row['id'],
                      {'role': role, 'purpose': purpose, 'uses': uses,
                       'perms': sorted(effective_perms(role, {'grant': meta.get('perms') or [],
                                                              'deny': meta.get('deny') or []})),
                       'shared': meta.get('shared') or []},
                      self._client_ip())
-        return self._send_json(200, {'ok': True, 'code': row_access_code(row)})
+        # Plaintext kod DIŇE şu jogapda görkezilýär (soň saklanan hash-den okalmaz)
+        return self._send_json(200, {'ok': True, 'code': row_access_code(row, plain=plain_code)})
 
     def api_enroll_code(self):
         """Okuwçy kurs kody bilen kursa ýazylýar (kod 1 ulanyş sarp edýär)."""
@@ -4158,15 +4204,15 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._send_json(400, {'error': 'Bu kod kurs üçin däl'})
             if row['role'] != 'student':
                 return self._send_json(400, {'error': 'Bu kod başga rol üçin'})
-            if not consume_access_code(conn, row['code']):
+            if not consume_access_code(conn, row['code_hash']):
                 return self._send_json(409, {'error': 'Kodyň ulanyş haky gutardy'})
             apply_course_code(conn, user, row)
             crow = conn.execute("SELECT * FROM content WHERE kind = 'course' AND (key = ? OR CAST(id AS TEXT) = ?)",
                                 (row['course_id'] or '', row['course_id'] or '')).fetchone()
             course = row_content(crow) if crow else {'id': row['course_id']}
-            left = conn.execute('SELECT uses_left FROM access_codes WHERE code = ?', (row['code'],)).fetchone()['uses_left']
+            left = conn.execute('SELECT uses_left FROM access_codes WHERE code_hash = ?', (row['code_hash'],)).fetchone()['uses_left']
         log_activity(user, 'enroll.code', 'course', row['course_id'] or '',
-                     {'code': row['code'], 'course': course.get('title', '')},
+                     {'code': 'id:%d' % row['id'], 'course': course.get('title', '')},
                      self._client_ip())
         return self._send_json(200, {'ok': True, 'course': course, 'usesLeft': int(left),
                                      'enroll': _enroll_map(user['id'])})
@@ -4185,7 +4231,7 @@ class Handler(SimpleHTTPRequestHandler):
             conn.execute('UPDATE access_codes SET revoked = 1 WHERE id = ?', (cid,))
             conn.commit()
             row = conn.execute('SELECT * FROM access_codes WHERE id = ?', (cid,)).fetchone()
-        log_activity(user, 'code.revoke', 'code', row['code'], {'role': row['role']},
+        log_activity(user, 'code.revoke', 'code', 'id:%d' % row['id'], {'role': row['role']},
                      self._client_ip())
         return self._send_json(200, {'ok': True, 'code': row_access_code(row)})
 
@@ -4475,9 +4521,22 @@ class Handler(SimpleHTTPRequestHandler):
     # ---------- WebSocket ----------
     def ws_handshake(self, parsed):
         query = parse_qs(parsed.query)
+        ticket = (query.get('ticket') or [''])[0]
         token = (query.get('token') or [''])[0]
         room = (query.get('room') or [''])[0]
-        user = user_for_token(token)
+        user = None
+        if ticket:
+            # Täze, howpsuz ýol: bir gezeklik, gysga ömürli bilet (Bearer gerek däl)
+            with db(immediate=True) as conn:
+                uid = ws_tickets.consume(conn, ticket)
+                if uid:
+                    urow = conn.execute('SELECT * FROM users WHERE id = ?', (uid,)).fetchone()
+                    user = dict(urow) if urow else None
+            if not user:
+                return self._send_json(401, {'error': 'bilet nädogry ýa-da möhleti gutardy'})
+        elif token and cfg.WS_ALLOW_TOKEN:
+            # Gabatlyk üçin: köne usul (token URL-de) — BILIM_WS_ALLOW_TOKEN=0 bilen ýapylýar
+            user = user_for_token(token)
         if not user:
             return self._send_json(401, {'error': 'giriş talap edilýär'})
         key = self.headers.get('Sec-WebSocket-Key')
@@ -4666,6 +4725,9 @@ def start_background_jobs(stop_event):
                 with db() as conn:
                     RateLimiter.cleanup(conn, max(AUTH_RL_WINDOW, 15 * 60 * 1000))
                     session_store.purge_expired(conn)
+                    ws_tickets.purge(conn)
+                    conn.execute('DELETE FROM progress_sessions WHERE expires < ?', (now_ms(),))
+                    conn.commit()
             except Exception as exc:  # noqa: BLE001
                 applog.warn('jobs.cleanup_error', error=applog.redact(repr(exc))[:200])
 

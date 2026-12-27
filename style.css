@@ -431,6 +431,12 @@ svg { stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round
 .quiz-opt.correct { border-color: var(--accent); background: var(--accent-soft); }
 .quiz-opt.correct .radio { border-color: var(--accent); background: var(--accent); }
 .quiz-opt.wrong { border-color: var(--ink); background: var(--surface); }
+/* Resmi synag: jogap ýazga alnanda (netije gutarýança gizlin) */
+.quiz-opt.selected { border-color: var(--ink); }
+.quiz-opt.selected .radio { border-color: var(--ink); background: var(--ink); }
+.quiz-review { display: flex; flex-wrap: wrap; gap: 6px; font: 500 0.82rem/1.4 var(--font); color: var(--muted); }
+.quiz-review .ok { color: var(--accent); }
+.quiz-review .no { color: var(--muted); }
 .quiz-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 #quiz-feedback { font-size: .875rem; color: var(--muted); }
 .quiz-result { display: grid; gap: 10px; justify-items: start; }

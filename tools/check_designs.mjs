@@ -88,7 +88,10 @@ for (let n = 1; n <= 9; n++) {
   check('mobil navbar: 4 element (Baş sahypa · Çat · Kitaphana · Menýu)',
     mob.includes('Baş sahypa') && mob.includes('Çat') && mob.includes('Kitaphana') && mob.includes('Menýu') &&
     (mob.match(/<a |<button /g) || []).length === 4, String((mob.match(/<a |<button /g) || []).length));
-  check('mobil «Menýu» paneli + skript', html.includes('id="mobmenu"') && html.includes("getElementById('menuBtn')"));
+  // Skript daşky faýla geçirildi (CSP: inline <script> ýok) — panel + faýl salgysy barlanýar
+  check('mobil «Menýu» paneli + skript',
+    html.includes('id="mobmenu"') && /<script src="mobmenu\.js"><\/script>/.test(html)
+    && !/<script>(?!\s*src)/.test(html));
 
   const dzn = (html.match(/<nav class="dznav"[\s\S]*?<\/nav>/) || [''])[0];
   const dzLinks = (dzn.match(/href="index\d\.html"/g) || []).length;

@@ -29,9 +29,10 @@ def free_port():
 class TestServer:
     """Serweri aýratyn prosesde, arassahan DB bilen başladýar."""
 
-    def __init__(self, **env_extra):
+    def __init__(self, db_path=None, **env_extra):
         self.tmpdir = tempfile.mkdtemp(prefix='bilim-test-')
-        self.db = os.path.join(self.tmpdir, 'test.db')
+        # `db_path` berlen bolsa (migrasiýa synaglary) şol faýl ulanylýar
+        self.db = db_path or os.path.join(self.tmpdir, 'test.db')
         self.upload_dir = os.path.join(self.tmpdir, 'uploads')
         self.diag = os.path.join(self.tmpdir, 'diag.log')
         self.port = free_port()
@@ -173,10 +174,14 @@ class TestServer:
 class WsClient:
     """Iň pes derejeli RFC 6455 müşderisi (synag üçin)."""
 
-    def __init__(self, port, token, room):
+    def __init__(self, port, token, room, ticket=None):
         self.sock = socket.create_connection(('127.0.0.1', port), timeout=10)
         key = base64.b64encode(os.urandom(16)).decode()
-        path = '/ws?token=%s&room=%s' % (token, urllib.request.quote(room))
+        if ticket is not None:
+            path = '/ws?ticket=%s&room=%s' % (urllib.request.quote(ticket, safe=''),
+                                              urllib.request.quote(room))
+        else:
+            path = '/ws?token=%s&room=%s' % (token, urllib.request.quote(room))
         req = ('GET %s HTTP/1.1\r\nHost: 127.0.0.1:%d\r\nUpgrade: websocket\r\n'
                'Connection: Upgrade\r\nSec-WebSocket-Key: %s\r\nSec-WebSocket-Version: 13\r\n\r\n'
                % (path, port, key))

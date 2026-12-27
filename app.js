@@ -29,6 +29,7 @@ const K_USERS = 'bilim-users';
 const K_SESSION = 'bilim-session';
 const K_DATA = 'bilim-data:';
 const K_TOKEN = 'bilim-token';
+const K_USER = 'bilim-user';
 
 /* Merkezi sunucu köprüsü: sunucu varsa 'server', yoksa 'local' moda düşer. */
 const apiState = { mode: 'local', token: localStorage.getItem(K_TOKEN) || '' };
@@ -41,24 +42,54 @@ let pushTimer = null;
 const canServer = () => typeof fetch === 'function' &&
   typeof location !== 'undefined' && /^https?:$/.test(location.protocol || '');
 
+/* Iň soňky üstünlikli `/api/me` jogaby (tor çökende ulanyjy sessiýada galýar).
+   Diňe `bilim-user` açar bilen saklanýar; çykyşda / 401-de pozulýar. */
+function cachedUser() {
+  try {
+    const raw = localStorage.getItem(K_USER);
+    const u = raw ? JSON.parse(raw) : null;
+    return (u && u.email) ? u : null;
+  } catch (e) { return null; }
+}
+function storeUser(u) {
+  try {
+    if (u && u.email) localStorage.setItem(K_USER, JSON.stringify(u));
+    else localStorage.removeItem(K_USER);
+  } catch (e) { /* saklanmady */ }
+}
+
 async function api(path, opts = {}) {
   const headers = { 'Accept': 'application/json' };
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
   if (apiState.token) headers['Authorization'] = 'Bearer ' + apiState.token;
-  const res = await fetch(path, {
-    method: opts.method || 'GET',
-    headers,
-    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined
-  });
-  const raw = await res.text();
-  let data = null;
-  try { data = raw ? JSON.parse(raw) : null; } catch (e) { data = null; }
-  if (!res.ok) {
-    const err = new Error((data && data.error) || ('HTTP ' + res.status));
-    err.status = res.status;
+  const ctrl = (typeof AbortController === 'function') ? new AbortController() : null;
+  const ms = Number(opts.timeout) > 0 ? Number(opts.timeout) : 20000;
+  const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) { /* yok */ } }, ms) : null;
+  try {
+    const res = await fetch(path, {
+      method: opts.method || 'GET',
+      headers,
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+      signal: ctrl ? ctrl.signal : undefined
+    });
+    const raw = await res.text();
+    let data = null;
+    try { data = raw ? JSON.parse(raw) : null; } catch (e) { data = null; }
+    if (!res.ok) {
+      const err = new Error((data && data.error) || ('HTTP ' + res.status));
+      err.status = res.status;
+      throw err;
+    }
+    return data || {};
+  } catch (e) {
+    if (e && typeof e.status === 'number') throw e;
+    /* Tor / wagt gutardy — HTTP jogaby ýok */
+    const err = new Error('Serwere birikip bolmady');
+    err.network = true;
     throw err;
+  } finally {
+    if (timer) clearTimeout(timer);
   }
-  return data || {};
 }
 
 function refreshRemote() { return api('/api/data').then(d => { remote.data = d; }).catch(() => {}); }
@@ -319,7 +350,8 @@ function revealInView(name) {
 }
 
 function showView(name, fromHash) {
-  if (!VIEW_TITLES[name]) name = isLoggedIn() ? 'home' : 'welcome';
+  /* Nädogry / boş ekran ady — hiç hili geçiş etme (öň welcome/home-a zyňýardy) */
+  if (!VIEW_TITLES[name]) return;
   let redirected = false;
   if (!isLoggedIn() && !PUBLIC_VIEWS.includes(name)) {
     pendingView = name;
@@ -436,8 +468,10 @@ window.addEventListener('hashchange', () => {
     if (typeof renderAttLive === 'function') renderAttLive();
     return;
   }
+  /* Access code salgysy (#login?code=…) — eýýäm giren ulanyjy giriş ekranyna zyňylmaýar */
+  if (hv.code && hv.view === 'login' && isLoggedIn()) { showView('home'); return; }
   if (VIEW_TITLES[hv.view]) showView(hv.view, true);
-  if (hv.code) { showView('login'); if (typeof applyScannedCode === 'function') applyScannedCode(hv.code); }
+  if (hv.code && !isLoggedIn()) { showView('login'); if (typeof applyScannedCode === 'function') applyScannedCode(hv.code); }
 });
 
 /* ------------------------------------------------------------
@@ -1105,6 +1139,8 @@ async function applyServerSession(res) {
   localStorage.setItem(K_SESSION, res.user.email);
   remote.user = res.user;
   remote.data = res.data;
+  storeUser(res.user);
+  if (typeof sessionRetryCount === 'number') sessionRetryCount = 0;
   if (typeof loadPermCatalog === 'function') await loadPermCatalog();
   try {
     const c = await api('/api/content');
@@ -1232,9 +1268,11 @@ if (logoutBtn) logoutBtn.addEventListener('click', async () => {
     localStorage.removeItem(K_TOKEN);
     remote.user = null;
     remote.data = null;
+    storeUser(null);
     try { remote.rooms = (await api('/api/rooms')).rooms || []; } catch (e) { /* yok */ }
   }
   localStorage.removeItem(K_SESSION);
+  pendingView = '';
   closeModal();
   hideLoginCode();
   renderAll();
@@ -2695,6 +2733,7 @@ async function askAi(text) {
     try {
       const res = await api('/api/ai', {
         method: 'POST',
+        timeout: 70000,
         body: {
           context: aiContext(),
           messages: aiHistory.slice(-10).map(m => ({
@@ -4349,7 +4388,7 @@ async function ctUploadFile(file) {
   if (!file) throw new Error('faýl saýlanmady');
   if (file.size > 3 * 1024 * 1024) throw new Error('Faýl örän uly (3 MB çäk)');
   const dataUrl = await readFileDataUrl(file);
-  return api('/api/upload', { method: 'POST', body: { name: file.name, type: file.type || 'application/octet-stream', data: dataUrl } });
+  return api('/api/upload', { method: 'POST', timeout: 60000, body: { name: file.name, type: file.type || 'application/octet-stream', data: dataUrl } });
 }
 
 function ctApplyDraft(schema, obj) {
@@ -4380,6 +4419,7 @@ async function ctAiFill(kind, schema) {
   try {
     const res = await api('/api/ai', {
       method: 'POST',
+      timeout: 70000,
       body: { mode: 'content_draft', kind, messages: [{ role: 'user', content: prompt }] }
     });
     const raw = String((res && res.reply) || '').replace(/```[a-zA-Z]*/g, '').trim();
@@ -5339,7 +5379,7 @@ async function uploadChatFile(file) {
   if (isLocal) return { url: dataUrl, name: file.name, size: file.size, type: file.type };
   try {
     const res = await api('/api/upload', {
-      method: 'POST', body: { name: file.name, type: file.type, data: dataUrl }
+      method: 'POST', timeout: 60000, body: { name: file.name, type: file.type, data: dataUrl }
     });
     return { url: res.url, name: res.name || file.name, size: res.size || file.size, type: res.type || file.type };
   } catch (err) {
@@ -6219,21 +6259,103 @@ document.addEventListener('click', e => {
 if (isIOS() && !isStandalone()) showInstallButtons(true);
 
 /* Başlatma */
+let sessionRetryTimer = null;
+let sessionRetryCount = 0;
+let serverProbeTimer = null;
+let serverProbeCount = 0;
+
+/* Sessiýa hakyky gutaryldy (401/403) — token, keş we ulanyjy pozulýar */
+function dropSession() {
+  apiState.token = '';
+  remote.user = null;
+  remote.data = null;
+  localStorage.removeItem(K_TOKEN);
+  storeUser(null);
+  pendingView = '';
+}
+
+/* `/api/me` tor ýalňyşlygy bilen şowsuz bolsa — yzyna synanyşyk (sessiýa saklanýar) */
+function scheduleSessionRetry() {
+  if (sessionRetryTimer || sessionRetryCount >= 4) return;
+  const delays = [2000, 5000, 10000, 20000];
+  const delay = delays[Math.min(sessionRetryCount, delays.length - 1)];
+  sessionRetryCount++;
+  sessionRetryTimer = setTimeout(async () => {
+    sessionRetryTimer = null;
+    if (apiState.mode !== 'server' || !apiState.token) return;
+    try {
+      const me = await api('/api/me');
+      remote.user = me.user;
+      remote.data = me.data;
+      storeUser(me.user);
+      localStorage.setItem(K_SESSION, me.user.email);
+      sessionRetryCount = 0;
+      if (typeof renderAll === 'function') renderAll();
+      /* Sessiýa yzyna gelse-de welcome-da galan bolsa — esasy ekrana geç */
+      const cur = $$('.view').find(v => v.classList && v.classList.contains('active'));
+      const curName = cur ? String(cur.id || '').replace(/^view-/, '') : '';
+      if (curName === 'welcome' && isLoggedIn()) {
+        const target = pendingView || 'home';
+        pendingView = '';
+        showView(target);
+      }
+    } catch (e) {
+      if (e && (e.status === 401 || e.status === 403)) {
+        dropSession();
+        if (typeof renderAll === 'function') renderAll();
+        showView('welcome');
+        return;
+      }
+      if (e && e.status === 404) { apiState.mode = 'local'; return; }
+      scheduleSessionRetry();
+    }
+  }, delay);
+}
+
+/* Local režime düşen bolsak-da, token bar bolsa — serweriň yzyna gelmegini garaýarys */
+function scheduleServerRecovery() {
+  if (serverProbeTimer || serverProbeCount >= 4 || !apiState.token || !canServer()) return;
+  const delays = [2000, 5000, 10000, 20000];
+  const delay = delays[Math.min(serverProbeCount, delays.length - 1)];
+  serverProbeCount++;
+  serverProbeTimer = setTimeout(async () => {
+    serverProbeTimer = null;
+    if (apiState.mode === 'server') return;
+    try {
+      await api('/api/health', { timeout: 6000 });
+    } catch (e) { scheduleServerRecovery(); return; }
+    apiState.mode = 'server';
+    serverProbeCount = 0;
+    await syncFromServer();
+    if (typeof loadPermCatalog === 'function') await loadPermCatalog();
+    const cur = $$('.view').find(v => v.classList && v.classList.contains('active'));
+    const curName = cur ? String(cur.id || '').replace(/^view-/, '') : '';
+    const hv = hashViewAndCode();
+    if (typeof renderAll === 'function') renderAll();
+    if (curName === 'welcome' && isLoggedIn()) {
+      showView(hv.view && VIEW_TITLES[hv.view] && hv.view !== 'welcome' ? hv.view : 'home');
+    }
+  }, delay);
+}
+
 async function syncFromServer() {
   try { remote.courses = (await api('/api/courses')).courses || []; } catch (e) { /* yok */ }
   try { remote.events = (await api('/api/events')).events || []; } catch (e) { /* yok */ }
   try { remote.rooms = (await api('/api/rooms')).rooms || []; } catch (e) { /* yok */ }
   if (apiState.token) {
+    /* Keşdäki ulanyjy — tor gijä galanda hem UI sessiýada galýar */
+    if (!remote.user) { const cu = cachedUser(); if (cu) remote.user = cu; }
     try {
       const me = await api('/api/me');
       remote.user = me.user;
       remote.data = me.data;
+      storeUser(me.user);
       localStorage.setItem(K_SESSION, me.user.email);
+      sessionRetryCount = 0;
     } catch (e) {
-      apiState.token = '';
-      remote.user = null;
-      remote.data = null;
-      localStorage.removeItem(K_TOKEN);
+      if (e && (e.status === 401 || e.status === 403)) dropSession();
+      else if (e && e.status === 404) { apiState.mode = 'local'; remote.user = null; remote.data = null; }
+      else scheduleSessionRetry();   // tor ýalňyşlygy: token we keş saklanýar
     }
   }
   if (remote.user) {
@@ -6241,16 +6363,29 @@ async function syncFromServer() {
   }
 }
 
+/* Serwer barmy? (2 synanyşyk; HTTP jogap bolsa derrew karar) */
+async function probeServer() {
+  for (let i = 0; i < 2; i++) {
+    try { await api('/api/health', { timeout: 6000 }); return true; }
+    catch (e) {
+      if (e && typeof e.status === 'number') return false;   // 404 = /api ýok (statik hosting)
+      if (i === 0) await new Promise(r => setTimeout(r, 500));
+    }
+  }
+  return false;
+}
+
 async function boot() {
   if (rescued) return;
   if (goDesign(location.hash)) return;
   if (canServer()) {
-    try {
-      await api('/api/health');
-      apiState.mode = 'server';
-    } catch (e) { apiState.mode = 'local'; }
+    const ok = await probeServer();
+    if (ok) apiState.mode = 'server';
+    else if (apiState.token) apiState.mode = 'server';   // tor çökmegi bolup biler: sessiýany saklaýarys
+    else apiState.mode = 'local';
   }
   if (apiState.mode === 'server') { await syncFromServer(); if (typeof loadPermCatalog === 'function') await loadPermCatalog(); }
+  else scheduleServerRecovery();
 
   renderAll();
   /* Canly ýoklama: okuwçy üçin 20 sekuntlyk synag (bildiriş), mugallym paneli üçin 20 sekunt */
@@ -6277,12 +6412,15 @@ async function boot() {
   /* Girişsiz ulanyjy diňe welcome ekranynda galýar */
   let first = VIEW_TITLES[guarded] ? guarded : (isLoggedIn() ? 'home' : 'welcome');
   const attLink = hv0.view === 'attendance' && hv0.code;
+  const loginCodeLink = !!hv0.code && hv0.view === 'login';
   if (attLink) pendingAttCode = hv0.code;
   if (attLink) { first = isLoggedIn() ? 'attendance' : 'welcome'; if (!isLoggedIn()) pendingView = 'attendance'; }
-  else if (hv0.code) first = 'login';
+  else if (loginCodeLink && !isLoggedIn()) first = 'login';
+  else if (loginCodeLink && isLoggedIn()) first = 'home';   // giren ulanyjy giriş ekranyna düşmez
   showView(PUBLIC_VIEWS.includes(first) || isLoggedIn() ? first : 'welcome', true);
-  if (attLink) { if (isLoggedIn()) { if (typeof renderAttLive === 'function') renderAttLive(); } return; }
-  if (hv0.code) { showView('login'); if (typeof applyScannedCode === 'function') applyScannedCode(hv0.code); }
+  if (attLink) { document.documentElement.setAttribute('data-boot', '1'); if (isLoggedIn()) { if (typeof renderAttLive === 'function') renderAttLive(); } return; }
+  if (loginCodeLink && !isLoggedIn()) { showView('login'); if (typeof applyScannedCode === 'function') applyScannedCode(hv0.code); }
+  document.documentElement.setAttribute('data-boot', '1');
 }
 
 boot();

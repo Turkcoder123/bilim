@@ -321,6 +321,39 @@ boş DB-de `init_db()` ony bir gezek ýükleýär (23 kurs · 2 sapak · 4 synag
 - **Panel**: «Loglar» sekmesi (`#log-q`, `#log-action`, `#log-reload`, `#log-more`, `#log-list`) —
   hereket kody, at · e-poçta · rol · entity, JSON detail, sagda wagt.
 
+### Ekran geçişleri we sessiýa yzygiderliligi (27 Dek 2026)
+
+Näsaz geçişleriň (home → welcome/login) sebäpleri tapyldy we düzedildi:
+
+- **Tor çökende sessiýa pozulmaýar**: `boot()` `/api/health` jogabyny **2 gezek** synaýar
+  (`probeServer`); tor ýalňyşlygy bolsa-da **token bar bolsa** program server režiminde galýar
+  (`local` demo režimine düşmeýär). Diňe `/api/health` **HTTP jogap** berip şowsuz bolsa
+  (meselem statik hostingde 404) we token ýok bolsa `local` režim saýlanýar.
+- **`/api/me` ýalňyşlygy tokeni pozmaýar**: öň *islendik* ýalňyşlykda `bilim-token` pozulýardy
+  (bir gezeklik tor kesintisi ulanyjyny hemişelik çykaryp, welcome ekranyna atýardy). Indi:
+  - `401/403` → sessiýa hakykatdan gutardy: token + keş (`bilim-user`) pozulýar → welcome;
+  - tor ýalňyşlygy / wagt gutarmasy → token we keş **saklanýar**, `scheduleSessionRetry()`
+    bilen 2s → 5s → 10s → 20s yzly-yzyna täzeden synanyşylýar; üstünlikli bolanda ekran
+    täzelenýär, welcome-da galan bolsa `pendingView || 'home'` geçirilýär.
+- **Ulanyjy keşi (`bilim-user`)**: üstünlikli girişde / `/api/me` jogabynda ulanyjy JSON-y
+  `localStorage`-a ýazylýar; sahypa açylanda ilki şolardan `remote.user` doldurylýar —
+  tor haýal bolsa-da welcome «çaknyşyjy» ýok, UI derrew sessiýada görünýär. Çykyşda we
+  401-de pozulýar.
+- **`local` → `server` öz-özünden dikelme**: token bar bolsa, `local` režime düşen program
+  `scheduleServerRecovery()` (2s/5s/10s/20s) bilen `/api/health`-i barlaýar we serwer
+  gaýdansoň täzeden `server` režimine geçip `renderAll()` edýär.
+- **Nädogry ekran ady zyňmaýar**: `showView('')` / näbelli at öň welcome ýa-da home-a atýardy;
+  indi hiç hili geçiş edilmeýär (`if (!VIEW_TITLES[name]) return;`).
+- **`#login?code=…` salgysy**: eýýäm giren ulanyjy bu salgyny açsa (meselem QR kody) giriş
+  ekranyna düşmeýär — `#home`-a geçirilýär. Girişsiz ulanyjy üçin öňki ýaly işleýär.
+  `#att?code=…` (canly ýoklama QR-y) okuwçy üçin `#attendance` ekranyny açýar.
+- **`api()` wagt çägi**: `AbortController` bilen deslapky 20s (`/api/ai` 70s, `/api/upload` 60s);
+  asylan sorag boot-y gyňaçlamaz, `err.network = true` bilen tapawutlanýar.
+- **Diagnostika**: `boot()` gutaranda `document.documentElement[data-boot="1"]` goýulýar
+  (testler we `diag.log` üçin).
+- Barlag: `node routing-test.mjs` (30 PASS) — tor çöküşi, 401, statik hosting, näbelli hash,
+  `#login?code=` / `#att?code=`, çykyş, UI girişi keşi.
+
 ### Iki režim
 
 - **server**: sahypa `http://` bilen açylanda we `/api/health` jogap berse — ähli zat merkezi serwerde
@@ -361,7 +394,7 @@ Portal **PWA** hökmünde gurnalýar: `manifest.webmanifest` + `sw.js` (service 
 | Faýl | Rol |
 | --- | --- |
 | `manifest.webmanifest` | ady, `start_url: /#home`, `scope: /`, `display: standalone`, tema reňkleri (`#ffffff`), 3 ikon (192 / 512 / maskable 512), 3 gysga ýol (Kurslar · Gatnaşyk · Synaglar) |
-| `sw.js` | app shell keşi (`bilim-v12`, `qr.js` hem şol keşde): sahypa + kod faýllary (`.html/.js/.css/.webmanifest`) **tor ileri** (offline bolsa keş), beýleki statiki faýllar **keş ileri + arka planda täzele**; `/api/*`, `/ws`, `Range` soraglary we keseki origin (Google Fonts) keşlenmeýär. Täze SW işjeňleşende (`controllerchange`) sahypa bir gezek täzelenýär |
+| `sw.js` | app shell keşi (`bilim-v13`, `qr.js` hem şol keşde): sahypa + kod faýllary (`.html/.js/.css/.webmanifest`) **tor ileri** (offline bolsa keş), beýleki statiki faýllar **keş ileri + arka planda täzele**; `/api/*`, `/ws`, `Range` soraglary we keseki origin (Google Fonts) keşlenmeýär. Täze SW işjeňleşende (`controllerchange`) sahypa bir gezek täzelenýär |
 | `icons/` | `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `apple-touch-icon.png` — `tools/make_pwa_icons.py` (Pillow) bilen marka dilinde öndürilýär: kagyz zemin, mürekkep çarçeve, biro «B» |
 | `app.js` | `serviceWorker.register('sw.js')`; `beforeinstallprompt` → sidebar aşaky panelde we «Hoş geldiňiz» ekranynda **gurnama düwmeleri**; iOS üçin el görkezmesi |
 
@@ -376,6 +409,7 @@ Portal **PWA** hökmünde gurnalýar: `manifest.webmanifest` + `sw.js` (service 
 | REST API (auth, ID, access code, admin, mazmun, kurs kody) | `python3 api-test.py` | 119 PASS / 0 FAIL |
 | Izinler + ortak erişim + canly ýoklama + loglar (API) | `python3 perm-att-log-test.py` | 82 PASS / 0 FAIL |
 | Panel sekmeleri + okuwçy/mugallym/owner UI (linkedom + API) | `node panel-att-live-test.mjs` | 37 PASS / 0 FAIL |
+| Ekran geçişleri + sessiýa yzygiderliligi (tor çöküşi, 401, hash) | `node routing-test.mjs` | 30 PASS / 0 FAIL |
 | WebSocket | `node ws-test.mjs` | 13 PASS / 0 FAIL |
 | Istemci + serwer | `node client-server-test.mjs` | 27 PASS / 0 FAIL |
 | Gatnaşyk + synag kody (server) | `node att-exam-test.mjs` | 19 PASS / 0 FAIL |
@@ -480,12 +514,12 @@ Sunucu tarafı komutlar: `systemctl status bilim nginx` · `journalctl -u bilim 
 - Yönlendirme hash ile: `#login`, `#welcome`, `#home`, `#courses`, `#library`, `#book`, `#exams`, `#exam`, `#attendance`, `#videos`, `#ai`, `#chats`, `#room`, `#map`, `#games`, `#events`, `#search`, `#teacher`
 - Girişsiz ulanyjy `#welcome` (we `#login`) daşyndaky hash-lara girse `#welcome`-a dolanýar; haýsy ekran islän bolsa girişden soň şol açylýar
 - Tema seçimi `localStorage` (`bilim-theme`); koyu tema "field" paletidir, `<meta name="theme-color">` `#ffffff` / `#111111` olur
-- Oturum `localStorage` (`bilim-user`) içinde tutulur; demo amaçlıdır, sunucuya bir şey gitmez
+- Oturum: token `localStorage` (`bilim-token`), serverdäki `sessions` tablisasynda; ulanyjy keşi `bilim-user` (tor çökende UI sessiýada galar — 401/çykyşda pozulýar); ýerli (local) režimde hasaplar `bilim-users` içinde (diňe demo)
 - Global arama (sidebar) **Gözleg** ekranyny açar we netijeleri kategoriýalar boýunça görkezer; netijedäki düwme bilen kurs, kitap özeti, sapak ýa-da ekran açylýar
 - `./start.sh` `server.py`ı başlatır (API + WebSocket + Range); dosya yoksa `python3 -m http.server`e düşer
 - Serwerde parollar **PBKDF2-HMAC-SHA256** + tuz ile saklanýar; tokenlar `sessions` tablosunda
 - Fotoğraflar: Oli Dale, Jan Kahánek, Breather (CC0 1.0) · Alejandro Escamilla (Unsplash License) — Wikimedia Commons
 - Wideo klipler: MDN `cc0-videos` (flower, friday) — CC0; kredi satırı alt bilgidedir
-- Testler `~/inspect/domtest/` içinde: `smoke.js` (330), `api-test.py` (119), `perm-att-log-test.py` (82), `panel-att-live-test.mjs` (37), `ws-test.mjs` (13), `client-server-test.mjs` (27), `chat-types-test.mjs` (17), `ai-test.mjs` (6), `att-exam-test.mjs` (19), `pwa-test.mjs` (61), `qr-test.cjs` (22) — jemi **733 kontrol**; serwer taraplaýyn testler `BILIM_MAIL_DEV=1 BILIM_OWNER_EMAIL=owner@bilim.tm python3 server.py 1234` bilen işledilýär (giriş kapısy, izinler/ortak erişim, canly ýoklama sessiýasy, hereket loglary, gatnaşyk/ýoklama, synag kody, ýönetim roly, kurs/kitap/wideo/AI/çat/karta/oýun/çäre, tema, figür we fotoğraf kontrolleri)
+- Testler `~/inspect/domtest/` içinde: `smoke.js` (330), `api-test.py` (119), `perm-att-log-test.py` (82), `panel-att-live-test.mjs` (37), `routing-test.mjs` (30), `ws-test.mjs` (13), `client-server-test.mjs` (27), `chat-types-test.mjs` (17), `ai-test.mjs` (6), `att-exam-test.mjs` (19), `pwa-test.mjs` (61), `qr-test.cjs` (22) — jemi **763 kontrol**; serwer taraplaýyn testler `BILIM_MAIL_DEV=1 BILIM_OWNER_EMAIL=owner@bilim.tm python3 server.py 1234` bilen işledilýär (giriş kapısy, izinler/ortak erişim, canly ýoklama sessiýasy, hereket loglary, gatnaşyk/ýoklama, synag kody, ýönetim roly, kurs/kitap/wideo/AI/çat/karta/oýun/çäre, tema, figür we fotoğraf kontrolleri)
 - Kontrast: 20 çiftin tamamı ölçüldü (en düşük 6.92) — `DESIGN.md`
 - 1234 portunu kullanan başka bir proje (`~/pusula`) varsa aynı anda yalnızca biri çalışabilir

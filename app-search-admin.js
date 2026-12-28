@@ -376,6 +376,8 @@ function renderPanel() {
   const tabs = panelTabsOn();
   if (!tabs.length) panelTab = '';
   else if (!tabs.some(t => t.id === panelTab)) panelTab = tabs[0].id;
+  const emptyPanel = $('#panel-empty');
+  if (emptyPanel) emptyPanel.hidden = tabs.length > 0;
   if (panelTabsEl) {
     panelTabsEl.innerHTML = tabs.map(t =>
       `<button class="tab${t.id === panelTab ? ' active' : ''}" type="button" role="tab" aria-selected="${t.id === panelTab}" data-ptab-btn="${t.id}">${esc(t.label)}</button>`).join('');

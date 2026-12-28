@@ -1619,7 +1619,7 @@ class Handler(SimpleHTTPRequestHandler):
     STATIC_ROOT_FILES = ('index.html', 'manifest.webmanifest', 'sw.js', 'app.js', 'style.css',
                          'courses.js', 'books.js', 'qr.js', 'boot.js', 'mobmenu.js',
                          'app-core.js', 'app-courses.js', 'app-learning.js', 'app-ai-chat-events.js',
-                         'app-search-admin.js', 'app-content-attendance.js', 'app-chat-tools.js',
+                         'app-search-admin.js', 'app-content.js', 'app-attendance.js', 'app-auth.js', 'app-dashboard.js', 'app-chat-tools.js',
                          'app-attendance-pwa.js')
     # CSP: skriptler diňe daşky faýllardan (`'self'`) — inline <script> ýok,
     # `unsafe-inline` ýa-da `unsafe-eval` ulanylmaýar. Stil atributlary

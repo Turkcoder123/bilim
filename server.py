@@ -3055,7 +3055,7 @@ class Handler(SimpleHTTPRequestHandler):
         end_year = start_date.year + month_index // 12
         end_month = month_index % 12 + 1
         end_day = min(start_date.day, calendar.monthrange(end_year, end_month)[1])
-        end_date = datetime.date(end_year, end_month, end_day) - datetime.timedelta(days=1)
+        end_date = datetime.date(end_year, end_month, end_day)
         try:
             assigned_id = int(body.get('teacherId') or user['id'])
         except (TypeError, ValueError):

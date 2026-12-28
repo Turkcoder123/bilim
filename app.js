@@ -1,3 +1,4 @@
+/* Başlatma */
 let sessionRetryTimer = null;
 let sessionRetryCount = 0;
 let serverProbeTimer = null;

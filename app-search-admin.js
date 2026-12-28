@@ -1,3 +1,4 @@
+/* ------------------------------------------------------------
    Global gözleg — ähli bölümler, kategoriler boýunça
    ------------------------------------------------------------ */
 const globalSearch = $('#global-search');
@@ -708,4 +709,3 @@ if (adminUserSearch) {
   });
 }
 
-/* --- Mazmun (DB) CRUD: kurs, sapak, synag, çäre, kitap, oýun, otag --- */

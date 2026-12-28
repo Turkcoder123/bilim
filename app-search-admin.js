@@ -540,7 +540,7 @@ function openUserPermsModal(uid) {
 }
 
 function showCodeQr(code) {
-  const url = location.origin + location.pathname + '#login?code=' + encodeURIComponent(code);
+  const url = location.origin + '/login.html?code=' + encodeURIComponent(code);
   const svg = (typeof window !== 'undefined' && window.BILIMQR) ? window.BILIMQR.svg(url, 220) : '';
   openModal('Access code · QR', `
     <div class="qr-box">

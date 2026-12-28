@@ -210,6 +210,7 @@ function syncRoleNavigation() {
   });
   const gamesView = $('#view-games');
   if (gamesView) gamesView.hidden = staff;
+  document.querySelectorAll('[data-student-only]').forEach(el => { el.hidden = staff; });
 }
 const isManager = () => {
   const u = currentUser();

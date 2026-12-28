@@ -453,6 +453,11 @@ function showView(name, fromLocation) {
     name = 'teacher';
     redirected = true;
   }
+  /* Auth-only HTML files contain only their own view; cross-page navigation must load that file. */
+  if (!$('#view-' + name)) {
+    location.href = (PAGE_FILES[name] || 'index.html') + (location.search || '');
+    return;
+  }
   closeModal();
   if (name !== 'room') closeRoom();
   if (name !== 'videos' && playerOpen) closeLesson();

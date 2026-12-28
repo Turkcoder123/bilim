@@ -1,4 +1,5 @@
 """Ösüş sinhronizasiýasy: XP bitewiligi, rev/409, ýazylma barlagy, bäsdeşlik."""
+import datetime
 import json
 import threading
 import unittest
@@ -118,6 +119,62 @@ class ProgressTest(unittest.TestCase):
         status, data = self.server.request('POST', '/api/progress/complete',
                                            {'kind': 'math', 'sid': sid, 'score': 20}, token=token)
         self.assertEqual(status, 400, data)
+
+    def _add_scheduled_course(self, key, start_at, end_at):
+        data = {
+            'id': key, 'title': 'Scheduled course', 'modules': 2,
+            'startAt': start_at, 'endAt': end_at,
+        }
+        self.server.sql(
+            'INSERT INTO content(kind, key, title, data, sort, created, updated) '
+            'VALUES (?, ?, ?, ?, ?, ?, ?)',
+            ('course', key, 'Scheduled course', json.dumps(data), 0, 1, 1),
+        )
+
+    def _enroll_in_course(self, user_id, key):
+        self.server.sql(
+            'INSERT INTO enrollments(user_id, course_id, teacher, cls, cls_id, time, room, created) '
+            'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            (user_id, key, 'Teacher', 'Class A', 'class-a', '09:00', 'Room 1', 1),
+        )
+
+    def test_course_progress_is_blocked_before_start(self):
+        token, user = self.login('future-course@example.com')
+        now = datetime.datetime.now().replace(microsecond=0)
+        start_at = (now + datetime.timedelta(days=1)).isoformat()
+        end_at = (now + datetime.timedelta(days=8)).isoformat()
+        self._add_scheduled_course('future-course', start_at, end_at)
+        self._enroll_in_course(user['id'], 'future-course')
+        status, data = self.server.request(
+            'POST', '/api/progress/start', {'kind': 'course', 'id': 'future-course'}, token=token)
+        self.assertEqual(status, 403, data)
+        self.assertIn('başlamady', data['error'])
+
+    def test_course_progress_is_blocked_after_end_even_for_existing_session(self):
+        token, user = self.login('ended-course@example.com')
+        now = datetime.datetime.now().replace(microsecond=0)
+        start_at = (now - datetime.timedelta(days=2)).isoformat()
+        end_at = (now + datetime.timedelta(days=2)).isoformat()
+        self._add_scheduled_course('active-course', start_at, end_at)
+        self._enroll_in_course(user['id'], 'active-course')
+        started = self.server.ok(
+            'POST', '/api/progress/start', {'kind': 'course', 'id': 'active-course'}, token=token)
+        expired_data = {
+            'id': 'active-course', 'title': 'Scheduled course', 'modules': 2,
+            'startAt': start_at,
+            'endAt': (now - datetime.timedelta(minutes=1)).isoformat(),
+        }
+        self.server.sql(
+            'UPDATE content SET data = ? WHERE kind = ? AND key = ?',
+            (json.dumps(expired_data), 'course', 'active-course'),
+        )
+        status, data = self.server.request(
+            'POST', '/api/progress/complete',
+            {'kind': 'module', 'id': 'active-course', 'index': 0, 'sid': started['sid']},
+            token=token,
+        )
+        self.assertEqual(status, 403, data)
+        self.assertIn('gutardy', data['error'])
 
     # ---------- rev / 409 ----------
     def test_stale_revision_returns_409_with_server_copy(self):

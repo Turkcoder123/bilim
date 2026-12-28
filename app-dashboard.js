@@ -56,11 +56,27 @@ function setCounter(el, value) {
 
 function renderHome() {
   const logged = isLoggedIn();
-  $$('.auth-only').forEach(el => { el.hidden = !logged; });
+  $('.auth-only').forEach(el => { el.hidden = !logged; });
+  $('.guest-only').forEach(el => { el.hidden = logged; });
   if (!logged) return;
 
   const data = getData();
   const teacher = isStaff();
+  const user = currentUser() || {};
+  const dashboardTitle = $('#dashboard-title');
+  const dashboardRole = $('#dashboard-role');
+  const dashboardSub = $('#dashboard-sub');
+  const dashboardActions = $('#dashboard-actions');
+  if (dashboardTitle) dashboardTitle.textContent = (user.name ? 'Salam, ' + user.name : 'Hoş geldiňiz');
+  if (dashboardRole) dashboardRole.textContent = teacher
+    ? (isManager() ? 'Dolandyryş merkezi' : 'Mugallym paneli')
+    : 'Okuwçy paneli';
+  if (dashboardSub) dashboardSub.textContent = teacher
+    ? 'Mazmuny, okuwçylary we okuw merkeziniň işlerini dolandyryň.'
+    : 'Okuw ösüşiňizi yzarlaň we indiki ädimiňizi saýlaň.';
+  if (dashboardActions) dashboardActions.innerHTML = teacher
+    ? '<button class="btn primary" type="button" data-goto="teacher">Dolandyryş panelini aç</button><button class="btn ghost" type="button" data-goto="events">Çäreleri gör</button>'
+    : '<button class="btn primary" type="button" data-goto="courses">Kurslary gözden geçir</button><button class="btn ghost" type="button" data-goto="exams">Synaglara geç</button>';
   const ringFill = $('#ring-fill');
   const ringNum = $('#ring-num');
   const titleEl = $('#continue-title');

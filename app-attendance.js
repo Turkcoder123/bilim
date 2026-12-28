@@ -76,7 +76,7 @@ function renderAttLiveBox() {
   const s = attS.active;
   if (!s) { liveCard.hidden = true; box.innerHTML = ''; return; }
   liveCard.hidden = false;
-  const url = location.origin + location.pathname + '#att?code=' + encodeURIComponent(s.code);
+  const url = location.origin + '/attendance.html?code=' + encodeURIComponent(s.code);
   const qr = (typeof window !== 'undefined' && window.BILIMQR) ? window.BILIMQR.svg(url, 190) : '';
   const roster = attS.roster || s.roster || [];
   box.innerHTML = `

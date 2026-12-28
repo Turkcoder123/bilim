@@ -64,10 +64,12 @@ class AuthTest(unittest.TestCase):
         status, res = self.server.request('POST', '/api/auth', {
             'identifier': 'wrongpw@example.com', 'password': 'Parol12345'})
         self.assertEqual(status, 200)
+        self.assertTrue(res.get('token'))
+        self.assertFalse(res.get('needCode', False))
         status, data = self.server.request('POST', '/api/auth/verify', {
             'email': 'wrongpw@example.com', 'code': '000000'})
-        self.assertEqual(status, 401)
-        self.assertIn('Galan', data['error'])
+        self.assertEqual(status, 400)
+        self.assertIn('tapylmady', data['error'])
 
     def test_code_cannot_be_reused(self):
         status, res = self.server.request('POST', '/api/auth', {

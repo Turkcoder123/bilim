@@ -3045,7 +3045,9 @@ class Handler(SimpleHTTPRequestHandler):
         try:
             modules = int(body.get('modules', 5))
             duration_months = int(body.get('durationMonths', 1))
-            start_date = datetime.date.fromisoformat(str(body.get('startDate') or datetime.date.today().isoformat()))
+            raw_start = str(body.get('startAt') or ((str(body.get('startDate') or datetime.date.today().isoformat())) + 'T09:00'))
+            start_at = datetime.datetime.fromisoformat(raw_start)
+            start_date = start_at.date()
         except (TypeError, ValueError):
             return self._send_json(400, {'error': 'Kurs senesi ýa-da dowamlylygy nädogry'})
         if len(title) < 3 or not (1 <= modules <= 12) or not (1 <= duration_months <= 36):
@@ -3056,6 +3058,7 @@ class Handler(SimpleHTTPRequestHandler):
         end_month = month_index % 12 + 1
         end_day = min(start_date.day, calendar.monthrange(end_year, end_month)[1])
         end_date = datetime.date(end_year, end_month, end_day)
+        end_at = start_at.replace(year=end_year, month=end_month, day=end_day)
         try:
             assigned_id = int(body.get('teacherId') or user['id'])
         except (TypeError, ValueError):
@@ -3072,8 +3075,9 @@ class Handler(SimpleHTTPRequestHandler):
                 'title': title, 'sub': '(Mugallym kursy)', 'band': '', 'level': level, 'modules': modules,
                 'fig': 'book', 'lead': str(body.get('lead', '') or ''), 'text': str(body.get('text', '') or ''),
                 'what': [], 'teachers': [teacher['name']], 'teacherIds': [int(teacher['id'])],
-                'startDate': start_date.isoformat(), 'durationMonths': duration_months,
-                'endDate': end_date.isoformat(), 'byName': user['name'], 'authorId': user['id']}
+                'startDate': start_date.isoformat(), 'startAt': start_at.isoformat(timespec='minutes'),
+                'durationMonths': duration_months, 'endDate': end_date.isoformat(),
+                'endAt': end_at.isoformat(timespec='minutes'), 'byName': user['name'], 'authorId': user['id']}
         with db() as conn:
             row, err = save_content(conn, 'course', data,
                                     owner={'id': user['id'], 'name': user['name'], 'role': user['role']})

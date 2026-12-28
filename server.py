@@ -4537,12 +4537,19 @@ class Handler(SimpleHTTPRequestHandler):
         # Non-browser clients may omit Origin and still authenticate by ticket.
         origin = self.headers.get('Origin')
         if origin:
-            origin_url = urlparse(origin)
-            request_host = (self.headers.get('Host') or '').strip().lower()
-            if (origin_url.scheme not in ('http', 'https') or not origin_url.netloc
-                    or origin_url.netloc.lower() != request_host
-                    or origin_url.username or origin_url.password
-                    or origin_url.path or origin_url.params or origin_url.query or origin_url.fragment):
+            # Bozuk Origin (mes.: `https://[`) urlparse-da ValueError öndürýär;
+            # ony 403 bilen ret etmeli, ýogsam işleýji ýykylyp 502 gaýtarylýar.
+            try:
+                origin_url = urlparse(origin)
+                request_host = (self.headers.get('Host') or '').strip().lower()
+                origin_ok = (origin_url.scheme in ('http', 'https') and origin_url.netloc
+                             and origin_url.netloc.lower() == request_host
+                             and not origin_url.username and not origin_url.password
+                             and not origin_url.path and not origin_url.params
+                             and not origin_url.query and not origin_url.fragment)
+            except ValueError:
+                origin_ok = False
+            if not origin_ok:
                 return self._send_json(403, {'error': 'WebSocket origin rugsat berilmedi'})
         query = parse_qs(parsed.query)
         ticket = (query.get('ticket') or [''])[0]

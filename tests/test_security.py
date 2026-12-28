@@ -101,6 +101,35 @@ class SecurityTest(unittest.TestCase):
             sock.close()
         self.assertIn(' 400 ', response.split('\r\n', 1)[0])
 
+    def _ws_origin_status(self, origin):
+        """Şol bir Origin bilen WS el sıkışmasynyň status setirini gaýtarýar."""
+        import socket
+        sock = socket.create_connection(('127.0.0.1', self.server.port), timeout=5)
+        try:
+            request = (
+                'GET /ws?ticket=abc HTTP/1.1\r\n'
+                'Host: 127.0.0.1:%d\r\n'
+                'Upgrade: websocket\r\n'
+                'Connection: Upgrade\r\n'
+                'Sec-WebSocket-Version: 13\r\n'
+                'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n'
+                'Origin: %s\r\n\r\n'
+            ) % (self.server.port, origin)
+            sock.sendall(request.encode('latin-1'))
+            response = sock.recv(4096).decode('latin-1', 'replace')
+        finally:
+            sock.close()
+        return response.split('\r\n', 1)[0]
+
+    def test_ws_cross_origin_and_malformed_origin_are_rejected(self):
+        # Başga saýtdan gelen brauzer WS el sıkışmasy ret edilýär
+        self.assertIn(' 403 ', self._ws_origin_status('https://evil.example'))
+        # Bozuk Origin (urlparse ValueError) işleýjini ýykmazdan 403 bolmaly
+        self.assertIn(' 403 ', self._ws_origin_status('https://['))
+        self.assertIn(' 403 ', self._ws_origin_status('null'))
+        # Dogry origin + nädogry bilet → 403 däl, 401 bolmaly
+        self.assertIn(' 401 ', self._ws_origin_status('http://127.0.0.1:%d' % self.server.port))
+
     def test_unknown_api_route_is_404(self):
         status, data = self.server.request('GET', '/api/nope')
         self.assertEqual(status, 404)

@@ -263,6 +263,8 @@ def complete(conn, user, body):
         elapsed = _elapsed_sec(sess)
         if elapsed < cfg.XP_VIDEO_MIN_SEC:
             return 429, {'error': 'wideo entek gutarmady'}
+        if watched < max(1, cfg.XP_VIDEO_MIN_SEC):
+            return 400, {'error': 'wideo ýeterlik görülmedi'}
         if watched > elapsed + 2:
             return 400, {'error': 'görlen wagt hakyky wagt bilen gabat gelmeýär'}
         awarded = _award(conn, user_id, 'video:' + ref, 'video', ref)

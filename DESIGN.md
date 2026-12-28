@@ -72,6 +72,42 @@ gölgeli yuvarlak kartlar, renkli kapak gradyanları, ✦ parıltılar.
 krediler alt bilgide tek satırdadır.
 - JS yoksa figürler tam çizili gelir, hiçbir içerik gizli kalmaz.
 
+## Levhalar — sayfa çizimleri (28 Dek 2026)
+
+Sayfaların grafiği tek bir çizim ailesiyle güçlendirildi: **levha** = hairline çerçeveli,
+`--surface-2` zeminli, kalemle çizilen panel. Renk, tipografi ve harekete dokunulmadı;
+yalnızca çizgi yoğunluğu arttı (kâğıt + mürekkep + tek biro).
+
+| Sınıf | Ne yapar |
+| --- | --- |
+| `.fig-plate` | Sayfa başlığının altına giren panel: 1px `--line` çerçeve, `--radius`, `--surface-2` zemin |
+| `.path-fig` | Ana sayfadaki “Öwreniş ýoly” levhası (aynı panel dili) |
+| `.fig-cap` | Panel altı açıklama satırı: üstte hairline, başında 16px biro çizgisi |
+| `.fig .dash` | Kesik çizgi (koridor ekseni, perforasyon, ayırıcı) |
+| `.ln-blue` / `.ln-dim` | Artık **global**: biro vurgu / `--line-2` sessiz çizgi (kapak figürleri de kullanır) |
+| `.empty-plate` | Boş netice: kesik çerçeve + `FIGS.none` “boş sayfa + büyüteç” çizimi |
+
+Levha dili (her sayfada bir tane, hepsi `[data-draw]` + `data-ln` + `pathLength="1"`):
+
+| Ekran | Çizim |
+| --- | --- |
+| Baş sahypa | `#learning-path` — dört basgançaklı merdiven, durak halkaları, biro bayrak + ölçü çizgisi |
+| Kurslar | Kitap sırtları, eğik cilt, kapaklı kitap (biro ayraç) ve katalog kartı |
+| Synaglar | Sınav kâğıdı + cevap baloncukları (biri işaretli) + kesik ayırıcı + süre yayı |
+| Gatnaşyk | Yoklama kâğıdı (tik ve halka) + çubuk grafik (en yüksek çubuk biro) |
+| Wideo sapaklar | Film şeridi (kesik perforasyon) + oynat üçgeni + izleme çizgisi + dalga formu + oynatma başlığı |
+| Çat otagları | İki konuşma balonu; birinde “ýazýar” noktaları (biro) |
+| Kiçi oyunlar | İki kart (yıldızlı), zar, sudoku ızgarası, satranç piyonu, puzzle bloğu |
+| Çäreler | Takvim yaprağı + bayrak süsü (biri biro) + bilet |
+| Bildirişler | Çan + yayılan iki yay (biro) + okunmamış satır işareti |
+| Gözleg | Büyüteç + satırlar + biro vurgu kutusu |
+| Okuw merkezi | `plan-svg`: duvar (çift hairline), dört oda, kapı yayları, koridor ekseni (kesik), basamak, kuzey oku, ölçü çizgisi; oda adları DOM’da (`.plan-label`), pin `%` ile hizalanır |
+
+Kart grafiği: kurs kapağı `152px` (burnundaki çizgi kertiği `::after`), kitap kapağı motif
+`46px` (büyük kapak `66px`) + başlık altı 24px biro çizgisi, oyun ikonu `52px` çerçeveli
+levhacık, çare ikonu `72px` kutu. Ders posteri `posterFor()` içinde kesik üst çizgi,
+biro alt çizgi ve alt işaretlerle yenilendi.
+
 ## İşlevsel bileşenler
 
 - **Misafir paneli** (`#guest-panel`): girişsiz ana sayfada kart; `.auth-only` bölümleri

@@ -50,30 +50,31 @@ function openMobileMenu() {
    Çizilmiş figürler
    ------------------------------------------------------------ */
 const FIGS = {
-  book: '<svg viewBox="0 0 120 60" fill="none"><path d="M60 16c-8-6-18-8-30-7v30c12-1 22 1 30 7 8-6 18-8 30-7V9c-12-1-22 1-30 7z"/><path d="M60 16v30"/></svg>',
-  chat: '<svg viewBox="0 0 120 60" fill="none"><rect x="12" y="10" width="48" height="26" rx="9"/><path d="M26 36v9l9-9"/><rect x="62" y="20" width="44" height="24" rx="9"/><path d="M92 44v8l-8-8"/></svg>',
-  bridge: '<svg viewBox="0 0 120 60" fill="none"><path d="M10 46h100"/><path d="M20 46V28M100 46V28"/><path d="M20 31c20-15 60-15 80 0"/><path d="M40 46V23M60 46V20M80 46V23"/></svg>',
-  columns: '<svg viewBox="0 0 120 60" fill="none"><path d="M18 50h84"/><path d="M26 50V24l34-13 34 13v26"/><path d="M40 50V29M53 50V29M66 50V29M80 50V29"/></svg>',
-  dome: '<svg viewBox="0 0 120 60" fill="none"><path d="M16 50h88"/><path d="M28 50V32a32 18 0 0 1 64 0v18"/><path d="M48 50V38a12 9 9 0 0 1 24 0v12"/><path d="M60 14v-4"/></svg>',
-  calc: '<svg viewBox="0 0 120 60" fill="none"><rect x="40" y="6" width="40" height="48" rx="9"/><rect x="49" y="14" width="22" height="10" rx="3"/><path d="M51 34h6M63 34h6M51 44h6M63 44h6"/></svg>'
+  book: '<svg viewBox="0 0 120 60" fill="none"><path d="M60 18c-8-6-18-8-30-7v30c12-1 22 1 30 7 8-6 18-8 30-7V11c-12-1-22 1-30 7z"/><path d="M60 18v30"/><path class="ln-dim" d="M38 25h14M38 33h14M68 25h14M68 33h14"/><path class="ln-blue" d="M60 18V8l9 4-9 4"/></svg>',
+  chat: '<svg viewBox="0 0 120 60" fill="none"><rect x="6" y="8" width="44" height="28" rx="11"/><path d="M18 36v10l10-10"/><circle class="ln-blue" cx="17" cy="22" r="3"/><circle class="ln-blue" cx="27" cy="22" r="3"/><circle class="ln-blue" cx="37" cy="22" r="3"/><path d="M58 22h48a6 6 0 0 1 6 6v14a6 6 0 0 1-6 6H84l-10 8v-8H58a6 6 0 0 1-6-6V28a6 6 0 0 1 6-6z"/><path class="ln-dim" d="M62 33h36M62 43h22"/></svg>',
+  bridge: '<svg viewBox="0 0 120 60" fill="none"><path d="M8 46h104"/><path d="M18 46V24M102 46V24"/><path d="M18 27c22-16 62-16 84 0"/><path d="M40 46V22M60 46V19M80 46V22"/><path class="ln-dim" d="M8 54h18M36 54h16M66 54h20M100 54h12"/><path class="ln-blue" d="M60 19V8l10 4-10 4"/></svg>',
+  columns: '<svg viewBox="0 0 120 60" fill="none"><path d="M14 52h92M20 46h80"/><path d="M24 46V26l36-16 36 16v20"/><path d="M36 46V28M48 46V28M72 46V28M84 46V28"/><path class="ln-dim" d="M34 21h52"/><path class="ln-blue" d="M54 46V32a6 6 0 0 1 12 0v14"/></svg>',
+  dome: '<svg viewBox="0 0 120 60" fill="none"><path d="M12 52h96"/><path d="M26 46V32a34 20 0 0 1 68 0v14"/><path d="M42 46V34a18 12 0 0 1 36 0v12"/><path class="ln-dim" d="M18 46h84"/><path d="M60 12V5"/><circle class="ln-blue" cx="60" cy="4" r="3"/></svg>',
+  calc: '<svg viewBox="0 0 120 60" fill="none"><rect x="40" y="4" width="40" height="52" rx="9"/><rect x="47" y="11" width="26" height="11" rx="3"/><path class="ln-blue" d="M53 16h14"/><path class="ln-dim" d="M40 27h40M71 34h4M71 44h4"/><path d="M49 34h6M59 34h6M49 44h6M59 44h6"/></svg>',
+  none: '<svg viewBox="0 0 120 80" fill="none"><rect x="24" y="6" width="54" height="62" rx="6"/><path class="ln-dim" d="M34 22h32M34 34h24M34 46h30"/><circle class="ln-blue" cx="76" cy="50" r="14"/><path class="ln-blue" d="M86 60l10 10"/></svg>'
 };
 
 const MOTIFS = {
   star: '<path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1.1 5.9L12 16.9 6.7 19.7l1.1-5.9L3.5 9.7l5.9-.8z"/>',
   bolt: '<path d="M13.4 2.6 6 13.4h4.6L10 21.4l7.4-11H12.6z"/>',
   leaf: '<path d="M20 4c-9 0-14 4-14 10a6 6 0 0 0 6 6c6 0 8-7 8-16z"/><path d="M6 20c2-5 6-8 11-10"/>',
-  globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c3 3 3 14 0 17-3-3-3-14 0-17z"/>',
+  globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c3 3 3 14 0 17-3-3-3-14 0-17z"/><path d="M4.9 8.2c2.2 1 4.6 1.5 7.1 1.5s4.9-.5 7.1-1.5M4.9 15.8c2.2-1 4.6-1.5 7.1-1.5s4.9.5 7.1 1.5"/>',
   stripes: '<path d="M6 7c4 2 8 2 12 0M6 12c4 2 8 2 12 0M6 17c4 2 8 2 12 0"/>',
   bar: '<rect x="4" y="6" width="16" height="12" rx="2"/><path d="M12 6v12M4 12h16"/>',
-  dolphin: '<path d="M3 13c4-1 6-5 10-5 3 0 5 2 5 5s-2 5-5 5-6-2-10-5z"/><path d="m18 8 3-2-1 4"/>',
+  dolphin: '<path d="M3 13c4-1 6-5 10-5 3 0 5 2 5 5s-2 5-5 5-6-2-10-5z"/><path d="m18 8 3-2-1 4"/><path d="M2.5 19.5c2.2 1.1 4.9 1.1 7.1 0s4.9-1.1 7.1 0"/>',
   rocket: '<path d="M12 3c3 2 4 6 4 10l-4 3-4-3c0-4 1-8 4-10z"/><path d="m8 16-2 5 4-2M16 16l2 5-4-2"/><circle cx="12" cy="10" r="1.6"/>',
-  fish: '<path d="M3 12c4-5 9-5 13 0-4 5-9 5-13 0z"/><path d="m16 12 5-3v6z"/><circle cx="7" cy="11" r="1"/>',
+  fish: '<path d="M3 12c4-5 9-5 13 0-4 5-9 5-13 0z"/><path d="m16 12 5-3v6z"/><circle cx="7" cy="11" r="1"/><circle cx="5" cy="6.5" r="1"/><circle cx="8.5" cy="4.5" r=".8"/>',
   rose: '<circle cx="12" cy="10" r="4"/><path d="M12 14v7M9 18c1.5-1 4.5-1 6 0"/>',
   heart: '<path d="M12 20s-7-4.4-7-9.4A4 4 0 0 1 12 8a4 4 0 0 1 7 2.6C19 15.6 12 20 12 20z"/>',
   robot: '<rect x="5" y="8" width="14" height="11" rx="3.5"/><path d="M12 4.5V8M9 13h.01M15 13h.01M9.5 16.2h5"/>',
   eye: '<path d="M2.5 12S6 6.5 12 6.5 21.5 12 21.5 12 18 17.5 12 17.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.6"/>',
-  crown: '<path d="M4 18h16M4 18 6 8l4 4 2-6 2 6 4-4 2 10"/>',
-  urn: '<path d="M8 5h8M9 5c0 4-2 5-2 9a5 5 0 0 0 10 0c0-4-2-5-2-9"/><path d="M9 21h6"/>',
+  crown: '<path d="M4 18h16M4 18 6 8l4 4 2-6 2 6 4-4 2 10"/><circle cx="12" cy="13.5" r="1.3"/>',
+  urn: '<path d="M8 5h8M9 5c0 4-2 5-2 9a5 5 0 0 0 10 0c0-4-2-5-2-9"/><path d="M9 21h6"/><path d="M9.5 12h5M9.5 15.5h5"/>',
   telescope: '<path d="m4 15 12-7 3 6-12 6z"/><path d="m15 8 4-2 1 3-4 2"/><path d="m9 18-2 4M12 17l2 4"/>'
 };
 const motifSvg = key => `<svg viewBox="0 0 24 24" fill="none">${MOTIFS[key] || MOTIFS.star}</svg>`;

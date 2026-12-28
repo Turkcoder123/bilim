@@ -43,7 +43,7 @@ function renderCourses() {
   }
 
   if (!list.length) {
-    courseGrid.innerHTML = '<p class="empty">Kurs tapylmady. Başga söz ýa-da kategoriýa synanyşyň.</p>';
+    courseGrid.innerHTML = `<div class="empty-plate">${FIGS.none}<p>Kurs tapylmady. Başga söz ýa-da kategoriýa synanyşyň.</p></div>`;
     return;
   }
 

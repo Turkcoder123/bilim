@@ -697,8 +697,12 @@ function posterFor(lesson) {
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">' +
     '<rect width="640" height="360" fill="#ebebeb"/>' +
     '<rect x="24" y="24" width="592" height="312" rx="14" fill="none" stroke="#111111" stroke-width="3"/>' +
+    '<path d="M24 62h592" fill="none" stroke="#c9c9c9" stroke-width="2" stroke-dasharray="6 10"/>' +
+    '<path d="M56 84h52M56 100h30" fill="none" stroke="#c9c9c9" stroke-width="2"/>' +
     '<text x="56" y="196" font-family="system-ui,sans-serif" font-size="82" font-weight="700" fill="#111111">' + esc(lesson.title) + '</text>' +
-    '<text x="56" y="250" font-family="system-ui,sans-serif" font-size="32" fill="#4c4c4c">' + esc(lesson.sub) + '</text>' +
+    '<path d="M56 218h96" fill="none" stroke="#0a3bd1" stroke-width="4"/>' +
+    '<text x="56" y="264" font-family="system-ui,sans-serif" font-size="32" fill="#4c4c4c">' + esc(lesson.sub) + '</text>' +
+    '<path d="M56 314h180M384 314h96" fill="none" stroke="#c9c9c9" stroke-width="2"/>' +
     '<circle cx="556" cy="288" r="26" fill="none" stroke="#0a3bd1" stroke-width="4"/>' +
     '<path d="M546 276l18 12-18 12z" fill="#0a3bd1"/></svg>';
   return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);

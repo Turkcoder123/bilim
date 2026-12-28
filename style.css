@@ -66,6 +66,9 @@ h1, h2, h3 { line-height: 1.2; letter-spacing: -.015em; font-weight: 600; text-w
 p { text-wrap: pretty; }
 code { font-family: var(--mono); font-size: .875em; background: var(--surface); padding: .1em .35em; border-radius: 4px; }
 svg { stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+/* Çyzgy reňkleri: her ýerde işleýär (figürler, surat gapaklary) */
+.ln-blue { stroke: var(--accent); }
+.ln-dim { stroke: var(--line-2); }
 
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 3px; }
 ::selection { background: var(--accent); color: var(--on-accent); }
@@ -251,6 +254,43 @@ svg { stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round
 .js .draw [data-ln]:nth-child(12) { --d: .55s; }
 .js .draw [data-ln]:nth-child(13) { --d: .60s; }
 .js .draw [data-ln]:nth-child(14) { --d: .65s; }
+.js .draw [data-ln]:nth-child(15) { --d: .70s; }
+.js .draw [data-ln]:nth-child(16) { --d: .75s; }
+.js .draw [data-ln]:nth-child(17) { --d: .80s; }
+.js .draw [data-ln]:nth-child(18) { --d: .85s; }
+.js .draw [data-ln]:nth-child(19) { --d: .90s; }
+.js .draw [data-ln]:nth-child(20) { --d: .95s; }
+.js .draw [data-ln]:nth-child(21) { --d: 1.0s; }
+.js .draw [data-ln]:nth-child(22) { --d: 1.05s; }
+
+/* ---------- Levhalar (sahypanyň çyzylan paneli) ---------- */
+.fig-plate {
+  margin: 0 0 18px;
+  padding: 14px 16px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.fig-plate + .tabs { margin-top: 0; }
+.fig-cap {
+  display: flex; align-items: center; gap: 9px;
+  margin-top: 12px; padding-top: 9px;
+  border-top: 1px solid var(--line);
+  font-size: .75rem; line-height: 1.35; color: var(--muted);
+}
+.fig-cap::before { content: ""; flex: none; width: 16px; height: 1px; background: var(--accent); }
+.fig .dash { stroke-dasharray: 5 8; }
+
+/* Boş netije / gözleg boş sahypasy */
+.empty-plate {
+  grid-column: 1 / -1;
+  display: grid; gap: 12px; justify-items: center;
+  padding: 26px 16px; text-align: center;
+  border: 1px dashed var(--line-2); border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.empty-plate svg { width: 92px; height: auto; color: var(--line-2); }
+.empty-plate p { color: var(--muted); font-size: .9375rem; max-width: 46ch; }
 
 @keyframes card-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 
@@ -292,7 +332,7 @@ svg { stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round
 .section { margin-top: 34px; }
 .section-head h2 { font-size: 1.125rem; }
 .section-head p { color: var(--muted); font-size: .9375rem; margin-top: 4px; }
-.path-fig { margin-top: 14px; border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px 8px; }
+.path-fig { margin-top: 14px; border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px 10px; background: var(--surface-2); }
 .levels { list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 14px; margin-top: 14px; }
 .levels li { border-top: 1px solid var(--line); padding-top: 10px; }
 .levels b { display: block; font-size: .9375rem; font-weight: 600; }
@@ -326,8 +366,14 @@ svg { stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round
   position: relative; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;
   padding: 14px; background: var(--surface); border-bottom: 1px solid var(--line);
 }
-.course-cover .cover-fig { width: 100%; max-width: 132px; height: auto; }
+.course-cover .cover-fig { width: 100%; max-width: 152px; height: auto; }
 .course-cover .cover-fig svg { width: 100%; height: auto; }
+/* Çyzgy burçy: depder gyrasyndaky kertik */
+.course-cover::after {
+  content: ""; position: absolute; right: 12px; bottom: 10px;
+  width: 13px; height: 13px; pointer-events: none;
+  border-right: 1px solid var(--line-2); border-bottom: 1px solid var(--line-2);
+}
 .code {
   font-weight: 700; font-size: .75rem; letter-spacing: .02em;
   border: 1px solid var(--ink); border-radius: var(--radius-sm); padding: 2px 7px; white-space: nowrap;
@@ -364,9 +410,10 @@ svg { stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round
   display: flex; flex-direction: column; justify-content: space-between;
 }
 .book-cover::after { content: ""; position: absolute; inset: 6px; border: 1px solid var(--line); border-radius: 4px; pointer-events: none; }
-.book-cover-title { font-size: .8125rem; font-weight: 600; line-height: 1.25; max-width: 82%; }
+.book-cover-title { position: relative; font-size: .8125rem; font-weight: 600; line-height: 1.25; max-width: 82%; padding-bottom: 8px; }
+.book-cover-title::after { content: ""; position: absolute; left: 0; bottom: 0; width: 24px; height: 1px; background: var(--accent); }
 .book-cover-art { align-self: flex-end; color: var(--accent); }
-.book-cover-art svg { width: 36px; height: 36px; }
+.book-cover-art svg { width: 46px; height: 46px; }
 .book-card h3 { font-size: .875rem; }
 .book-card .author { font-size: .75rem; color: var(--muted); }
 .book-card .btn { align-self: flex-start; margin-top: auto; }
@@ -551,29 +598,26 @@ svg { stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round
 .floor:hover { color: var(--ink); border-color: var(--ink); }
 .floor.active { background: var(--ink); color: var(--ground); border-color: var(--ink); }
 .plan-card { padding: 16px; }
-.plan {
-  position: relative; display: grid; grid-template-columns: 1fr 1fr;
-  gap: 26px; padding: 30px 0;
+.plan { position: relative; }
+.plan-svg { display: block; width: 100%; height: auto; }
+.plan-label {
+  position: absolute; transform: translate(-50%, -50%);
+  font-size: .8125rem; font-weight: 600; color: var(--ink-2);
+  text-align: center; white-space: nowrap; pointer-events: none;
 }
-.plan-room {
-  border: 1px solid var(--line-2); border-radius: var(--radius-sm);
-  background: var(--surface); padding: 16px 14px; min-height: 92px;
-  font-size: .875rem; color: var(--ink-2);
-}
-.corridor-v { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--line); }
-.corridor-h { position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--line); }
-.stairs {
-  position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
-  font-size: .6875rem; color: var(--muted); writing-mode: vertical-rl;
-}
+.plan-label small { display: block; font-size: .6875rem; font-weight: 400; color: var(--muted); }
+.plan-label.r1 { left: 24.4%; top: 26.3%; }
+.plan-label.r2 { left: 72.1%; top: 26.3%; }
+.plan-label.r3 { left: 24.4%; top: 73.7%; }
+.plan-label.r4 { left: 72.1%; top: 73.7%; }
 .pin-wrap {
-  position: absolute; left: 6%; top: 8%; z-index: 2;
+  position: absolute; left: 15%; top: 17%; z-index: 2;
   display: flex; align-items: flex-start; gap: 4px;
   transition: left .42s var(--ease), top .42s var(--ease);
 }
-.pin-wrap.pos-a { left: 6%; top: 8%; }
-.pin-wrap.pos-b { left: 56%; top: 8%; }
-.pin-wrap.pos-c { left: 6%; top: 58%; }
+.pin-wrap.pos-a { left: 15%; top: 17%; }
+.pin-wrap.pos-b { left: 62.7%; top: 17%; }
+.pin-wrap.pos-c { left: 15%; top: 61.8%; }
 .pin { width: 26px; height: 26px; color: var(--accent); flex: none; }
 .pin svg { width: 26px; height: 26px; }
 .pin-card {
@@ -595,8 +639,13 @@ svg { stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round
   transition: border-color .16s ease, transform .16s ease;
 }
 .game-card:hover { border-color: var(--ink); transform: translateY(-2px); }
-.game-ico { width: 36px; height: 36px; color: var(--accent); }
-.game-ico svg { width: 36px; height: 36px; }
+.game-ico {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 52px; height: 52px; flex: none; color: var(--accent);
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.game-ico svg { width: 34px; height: 34px; }
 .game-card .name { font-size: .9375rem; font-weight: 600; }
 
 /* ---------- Çäreler ---------- */
@@ -608,11 +657,11 @@ svg { stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round
 }
 .event-card:hover { border-color: var(--line-2); }
 .event-thumb {
-  width: 64px; height: 64px; flex: none; border-radius: var(--radius-sm);
-  border: 1px solid var(--line-2); background: var(--surface); color: var(--accent);
+  width: 72px; height: 72px; flex: none; border-radius: var(--radius-sm);
+  border: 1px solid var(--line-2); background: var(--surface-2); color: var(--accent);
   display: inline-flex; align-items: center; justify-content: center;
 }
-.event-thumb svg { width: 38px; height: 38px; }
+.event-thumb svg { width: 44px; height: 44px; }
 .event-info { flex: 1; min-width: 0; }
 .event-info h3 { font-size: 1rem; font-weight: 600; }
 .event-info time { font-size: .8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -746,9 +795,9 @@ svg { stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round
   .levels { grid-template-columns: 1fr; }
   .book-grid { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); }
   .course-grid { grid-template-columns: 1fr; }
-  .plan { gap: 18px; padding: 24px 0; }
-  .plan-room { min-height: 78px; padding: 12px; }
-  .pin-wrap.pos-b { left: 52%; }
+  .plan-label { font-size: .75rem; }
+  .plan-label small { display: none; }
+  .pin-wrap.pos-b { left: 58%; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -930,7 +979,7 @@ html.is-auth .main { max-width: 1000px; padding-top: 18px; }
 .book-page { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 18px; align-items: start; }
 .book-side { display: grid; gap: 12px; }
 .book-cover-lg .book-cover-title { font-size: 1rem; }
-.book-cover-lg .book-cover-art svg { width: 52px; height: 52px; }
+.book-cover-lg .book-cover-art svg { width: 66px; height: 66px; }
 .book-meta { display: grid; gap: 0; margin: 0; }
 .book-meta > div { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
 .book-meta dt { font-size: .75rem; color: var(--muted); font-weight: 600; }

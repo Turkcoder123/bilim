@@ -10,7 +10,7 @@ class ContentServiceTest(unittest.TestCase):
     def setUp(self):
         self.conn = sqlite3.connect(':memory:')
         self.conn.row_factory = sqlite3.Row
-        self.conn.execute("""
+        self.conn.executescript("""
             CREATE TABLE content_shares (
                 content_id INTEGER, user_id INTEGER, can_edit INTEGER,
                 created_by INTEGER, created INTEGER,

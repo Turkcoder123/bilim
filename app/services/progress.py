@@ -245,9 +245,25 @@ def complete(conn, user, body):
         sess = _get_session(conn, user_id, 'course', info['key'], sid)
         if sess is None:
             return 400, {'error': 'kurs sessiýasy tapylmady — sahypany täzeläň'}
-        if _elapsed_sec(sess) < cfg.XP_MODULE_MIN_SEC:
-            return 429, {'error': 'entek ir — moduly biraz soň belläň'}
-        awarded = _award(conn, user_id, 'module:%s:%d' % (info['key'], index), 'module', info['key'])
+        event_id = 'module:%s:%d' % (info['key'], index)
+        already_awarded = conn.execute(
+            'SELECT 1 FROM xp_events WHERE user_id = ? AND event_id = ?',
+            (user_id, event_id),
+        ).fetchone()
+        if already_awarded:
+            awarded = 0
+        else:
+            last_module = conn.execute(
+                "SELECT MAX(created) FROM xp_events WHERE user_id = ? AND kind = 'module' AND entity = ?",
+                (user_id, info['key']),
+            ).fetchone()[0]
+            reference_time = int(last_module or sess['started'])
+            minimum_interval_sec = max(15, cfg.XP_MODULE_MIN_SEC)
+            if now_ms() - reference_time < minimum_interval_sec * 1000:
+                return 429, {
+                    'error': 'moduly öwrenmek üçin azyndan %d sekunt garaşyň' % minimum_interval_sec
+                }
+            awarded = _award(conn, user_id, event_id, 'module', info['key'])
 
     elif kind == 'video':
         row = _content_row(conn, 'lesson', body.get('id'))

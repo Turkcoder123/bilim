@@ -109,6 +109,7 @@ class XpTest(unittest.TestCase):
         status, data = self.complete(token, {'kind': 'module', 'id': 'ýok-kurs', 'index': 0,
                                              'sid': sid})
         self.assertEqual(status, 404, data)
+        self.server.sql('UPDATE progress_sessions SET started = started - 20000 WHERE sid = ?', (sid,))
         first = self.complete(token, {'kind': 'module', 'id': self.course_id, 'index': 0, 'sid': sid})
         self.assertEqual(first[0], 200)
         self.assertEqual(first[1]['awarded'], 15)

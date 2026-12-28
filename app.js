@@ -150,21 +150,23 @@ async function boot() {
       : startView === 'course' ? 'courses'
         : startView === 'event' ? 'events'
           : startView === 'exam' ? 'exams' : startView;
-  /* Girişsiz ulanyjy diňe welcome ekranynda galýar */
-  let first = VIEW_TITLES[guarded] ? guarded : (isLoggedIn() ? 'home' : 'welcome');
+  const page = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
+  const isWelcomePage = page === 'welcome.html';
+  const isLoginPage = page === 'login.html';
   const attLink = hv0.view === 'attendance' && hv0.code;
   const loginCodeLink = !!hv0.code && hv0.view === 'login';
-  /* Girişsiz ulanyjy üçin başlangyç URL hem hemişe #welcome bolsun.
-     Diňe giriş/access-code akymy #login sahypasyny açyp biler. */
-  if (!isLoggedIn() && !loginCodeLink) {
-    first = 'welcome';
-    pendingView = '';
-    if (location.hash !== '#welcome') history.replaceState(null, '', '#welcome');
+  if (!isLoggedIn() && !isWelcomePage && !isLoginPage && !attLink && !loginCodeLink) {
+    location.replace('welcome.html'); return;
   }
+  if (isLoggedIn() && (isWelcomePage || isLoginPage)) {
+    location.replace('index.html'); return;
+  }
+  let first = isWelcomePage ? 'welcome' : isLoginPage ? 'login' :
+    (VIEW_TITLES[guarded] ? guarded : (isLoggedIn() ? 'home' : 'welcome'));
   if (attLink) pendingAttCode = hv0.code;
   if (attLink) { first = isLoggedIn() ? 'attendance' : 'welcome'; if (!isLoggedIn()) pendingView = 'attendance'; }
   else if (loginCodeLink && !isLoggedIn()) first = 'login';
-  else if (loginCodeLink && isLoggedIn()) first = 'home';   // giren ulanyjy giriş ekranyna düşmez
+  else if (loginCodeLink && isLoggedIn()) first = 'home';
   showView(PUBLIC_VIEWS.includes(first) || isLoggedIn() ? first : 'welcome', true);
   if (attLink) { document.documentElement.setAttribute('data-boot', '1'); if (isLoggedIn()) { if (typeof renderAttLive === 'function') renderAttLive(); } return; }
   if (loginCodeLink && !isLoggedIn()) { showView('login'); if (typeof applyScannedCode === 'function') applyScannedCode(hv0.code); }

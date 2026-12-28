@@ -80,6 +80,7 @@ class ProgressTest(unittest.TestCase):
         token, _ = self.login('math-proof@example.com')
         started = self.server.ok('POST', '/api/progress/start', {'kind': 'math'}, token=token)
         sid = started['sid']
+        self.server.sql('UPDATE progress_sessions SET started = started - 20000 WHERE sid = ?', (sid,))
         questions = started.get('challenge')
         self.assertEqual(len(questions), 10)
         self.assertTrue(all('answer' not in q for q in questions))

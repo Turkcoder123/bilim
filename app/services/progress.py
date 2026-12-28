@@ -65,14 +65,15 @@ def _course_info(conn, needle):
     return {'key': str(data.get('id') or row['key'] or row['id']), 'modules': modules}
 
 
-def _create_session(conn, user_id, kind, ref):
+def _create_session(conn, user_id, kind, ref, payload=None):
     now = now_ms()
     conn.execute('DELETE FROM progress_sessions WHERE expires < ?', (now,))
     sid = secrets.token_urlsafe(12)
     expires = now + SESSION_TTL_MS
-    conn.execute('INSERT INTO progress_sessions(sid, user_id, kind, ref, started, expires, created) '
-                 'VALUES (?, ?, ?, ?, ?, ?, ?)',
-                 (sid, int(user_id), kind, str(ref), now, expires, now))
+    conn.execute('INSERT INTO progress_sessions(sid, user_id, kind, ref, started, expires, created, payload) '
+                 'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+                 (sid, int(user_id), kind, str(ref), now, expires, now,
+                  json.dumps(payload or {}, ensure_ascii=False)))
     return sid, expires
 
 
@@ -113,6 +114,32 @@ def content_rooms_of(conn):
     return out
 
 
+def _new_math_challenge():
+    """Create a server-authoritative 10-question math challenge."""
+    questions = []
+    operations = ('+', '-', '×')
+    deltas = (-3, -2, -1, 1, 2, 3, 5)
+    for _ in range(10):
+        op = secrets.choice(operations)
+        a = 2 + secrets.randbelow(18)
+        b = 2 + secrets.randbelow(18)
+        answer = a + b if op == '+' else a - b if op == '-' else a * b
+        options = {answer}
+        attempts = 0
+        while len(options) < 4 and attempts < 100:
+            delta = secrets.choice(deltas)
+            options.add(answer + (delta * b if op == '×' else delta))
+            attempts += 1
+        while len(options) < 4:
+            options.add(answer + len(options) + 7)
+        option_list = list(options)
+        secrets.SystemRandom().shuffle(option_list)
+        questions.append({
+            'a': a, 'b': b, 'op': op, 'answer': answer, 'options': option_list,
+        })
+    return questions
+
+
 def start(conn, user_id, body):
     """Sessiýa başladýar → (status, payload)."""
     kind = str(body.get('kind') or '').strip()
@@ -131,9 +158,21 @@ def start(conn, user_id, body):
         ref = str(row['key'] or row['id'])
     else:
         ref = kind
-    sid, expires = _create_session(conn, user_id, kind, ref)
+    payload = {}
+    challenge = None
+    if kind == 'math':
+        challenge = _new_math_challenge()
+        payload = {'answers': [q['answer'] for q in challenge]}
+        public_questions = [
+            {key: value for key, value in question.items() if key != 'answer'}
+            for question in challenge
+        ]
+    sid, expires = _create_session(conn, user_id, kind, ref, payload=payload)
     conn.commit()
-    return 200, {'ok': True, 'sid': sid, 'expires': expires, 'kind': kind, 'ref': ref}
+    response = {'ok': True, 'sid': sid, 'expires': expires, 'kind': kind, 'ref': ref}
+    if challenge is not None:
+        response['challenge'] = public_questions
+    return 200, response
 
 
 def _award(conn, user_id, event_id, kind, entity):
@@ -216,18 +255,30 @@ def complete(conn, user, body):
             return 400, {'error': 'oýun sessiýasy tapylmady — oýny täzeden açyň'}
         if _elapsed_sec(sess) < cfg.XP_GAME_MIN_SEC:
             return 429, {'error': 'oýun entek gutarmady'}
-        if body.get('moves') is not None and valid.score_int(body.get('moves'), 1, MEMORY_MAX_MOVES) is None:
+            moves = valid.score_int(body.get('moves'), 4, MEMORY_MAX_MOVES)
+        if moves is None:
             return 400, {'error': 'hereket sany nädogry'}
         awarded = _award(conn, user_id, 'memory:first', 'memory', 'memory')
 
     elif kind == 'math':
-        score = valid.score_int(body.get('score'), 0, MATH_MAX_SCORE)
-        if score is None:
-            return 400, {'error': 'netije nädogry'}
         sess = _get_session(conn, user_id, 'math', 'math', sid)
         if sess is None:
             return 400, {'error': 'oýun sessiýasy tapylmady — oýny täzeden açyň'}
-        if _elapsed_sec(sess) < max(cfg.XP_GAME_MIN_SEC, score * 1.2):
+        try:
+            challenge = json.loads(sess['payload'] or '{}')
+            expected = challenge.get('answers') if isinstance(challenge, dict) else None
+        except (TypeError, ValueError, json.JSONDecodeError):
+            expected = None
+        submitted = body.get('answers')
+        if not isinstance(expected, list) or len(expected) != MATH_MAX_SCORE // 2:
+            return 400, {'error': 'matematika synagy nädogry'}
+        if not isinstance(submitted, list) or len(submitted) != len(expected):
+            return 400, {'error': 'ähli soraglara jogap iberiň'}
+        answers = [valid.score_int(value, -10000, 10000) for value in submitted]
+        if any(value is None for value in answers):
+            return 400, {'error': 'jogaplaryň görnüşi nädogry'}
+        score = sum(1 for answer, correct in zip(answers, expected) if answer == correct)
+        if _elapsed_sec(sess) < max(cfg.XP_GAME_MIN_SEC, len(expected) * 1.2):
             return 429, {'error': 'netije hakykata gabat gelmeýär'}
         awarded = xp_svc.math_award(conn, user_id, score)
 

@@ -1241,7 +1241,7 @@ class Handler(auth_api.AuthAPI, uploads_api.UploadAPI, courses_api.CourseAPI,
     # `.local.json`, `seed.json`, `.py`, `.md`, `.sh`, `deploy/`, `tools/`, `.git/`... berilmeýär.
     STATIC_EXT = ('.html', '.js', '.css', '.webmanifest', '.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg',
                   '.ico', '.pdf', '.mp4', '.webm', '.mp3', '.ogg', '.wav', '.woff', '.woff2', '.ttf')
-    STATIC_DIRS = ('icons/', 'img/', 'video/', 'books/', 'uploads/')
+    STATIC_DIRS = ('icons/', 'img/', 'video/', 'books/')
     STATIC_ROOT_FILES = ('index.html', 'manifest.webmanifest', 'sw.js', 'app.js', 'style.css',
                          'courses.js', 'books.js', 'qr.js', 'boot.js', 'mobmenu.js',
                          'app-core.js', 'app-courses.js', 'app-learning.js', 'app-ai-chat-events.js',
@@ -1303,13 +1303,28 @@ class Handler(auth_api.AuthAPI, uploads_api.UploadAPI, courses_api.CourseAPI,
     def address_string(self):
         return self._client_ip()
 
-    def _send_json(self, status, obj):
+    def _send_json(self, status, obj, clear_media_cookie=False):
         self._api_status = int(status)
         body = json.dumps(obj, ensure_ascii=False).encode('utf-8')
         self.send_response(status)
         self.send_header('Content-Type', 'application/json; charset=utf-8')
         self.send_header('Content-Length', str(len(body)))
         self.send_header('Cache-Control', 'no-store')
+        token = (obj.get('token') if isinstance(obj, dict) else '') or self._token()
+        if clear_media_cookie:
+            self.send_header(
+                'Set-Cookie',
+                'bilim_media_token=; Path=/uploads/; Max-Age=0; HttpOnly; SameSite=Lax',
+            )
+        elif token and int(status) < 400:
+            cookie = (
+                'bilim_media_token=%s; Path=/uploads/; Max-Age=%d; HttpOnly; SameSite=Lax'
+                % (token, max(1, cfg.SESSION_TTL_MS // 1000))
+            )
+            proto = (self.headers.get('X-Forwarded-Proto') or '').split(',')[0].strip().lower()
+            if cfg.IS_PRODUCTION or proto == 'https':
+                cookie += '; Secure'
+            self.send_header('Set-Cookie', cookie)
         self.end_headers()
         try:
             self.wfile.write(body)
@@ -1364,6 +1379,105 @@ class Handler(auth_api.AuthAPI, uploads_api.UploadAPI, courses_api.CourseAPI,
         if not user:
             self._send_json(401, {'error': 'giriş talap edilýär'})
         return user
+
+    def _media_cookie_token(self):
+        """Read the HttpOnly, path-scoped cookie used only for uploaded media."""
+        for part in (self.headers.get('Cookie') or '').split(';'):
+            key, sep, value = part.strip().partition('=')
+            if sep and key == 'bilim_media_token':
+                return value.strip()
+        return ''
+
+    def _serve_upload(self, fname, head_only=False):
+        """Serve a stored upload only to its owner or an authenticated content viewer."""
+        if not re.fullmatch(r'[0-9a-f]{20}\.[a-z0-9]{1,8}', str(fname or '')):
+            return self.send_error(404, 'Not Found')
+        token = self._media_cookie_token()
+        user = user_for_token(token) if token else None
+        if not user:
+            return self.send_error(401, 'Authentication Required')
+
+        with db() as conn:
+            row = conn.execute(
+                'SELECT user_id, name, mime, size FROM uploads WHERE fname = ?',
+                (fname,),
+            ).fetchone()
+            if not row:
+                return self.send_error(404, 'Not Found')
+            allowed = (
+                int(row['user_id']) == int(user['id'])
+                or user.get('role') in ('owner', 'admin')
+            )
+            if not allowed:
+                marker = 'uploads/' + fname
+                allowed = bool(conn.execute(
+                    'SELECT 1 FROM content WHERE instr(data, ?) > 0 LIMIT 1',
+                    (marker,),
+                ).fetchone())
+            if not allowed:
+                return self.send_error(404, 'Not Found')
+
+        path = os.path.realpath(os.path.join(UPLOAD_DIR, fname))
+        root = os.path.realpath(UPLOAD_DIR)
+        if os.path.commonpath((root, path)) != root or not os.path.isfile(path):
+            return self.send_error(404, 'Not Found')
+        size = os.path.getsize(path)
+        start, end, status = 0, size - 1, 200
+        range_header = self.headers.get('Range')
+        if range_header:
+            match = RANGE_RE.fullmatch(range_header.strip())
+            if not match or size <= 0 or not (match.group(1) or match.group(2)):
+                self.send_response(416)
+                self.send_header('Content-Range', 'bytes */%d' % size)
+                self.send_header('Content-Length', '0')
+                self.end_headers()
+                return
+            first, last = match.groups()
+            if not first:
+                suffix = int(last)
+                if suffix <= 0:
+                    self.send_response(416)
+                    self.send_header('Content-Range', 'bytes */%d' % size)
+                    self.send_header('Content-Length', '0')
+                    self.end_headers()
+                    return
+                start, end = max(0, size - suffix), size - 1
+            else:
+                start = int(first)
+                end = int(last) if last else size - 1
+            if start >= size or start > end:
+                self.send_response(416)
+                self.send_header('Content-Range', 'bytes */%d' % size)
+                self.send_header('Content-Length', '0')
+                self.end_headers()
+                return
+            end = min(end, size - 1)
+            status = 206
+
+        length = max(0, end - start + 1)
+        self.send_response(status)
+        self.send_header('Content-Type', str(row['mime'] or self.guess_type(path)))
+        self.send_header('Content-Length', str(length))
+        self.send_header('Accept-Ranges', 'bytes')
+        self.send_header('Cache-Control', 'private, no-store')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        if status == 206:
+            self.send_header('Content-Range', 'bytes %d-%d/%d' % (start, end, size))
+        self.end_headers()
+        if head_only or length <= 0:
+            return
+        try:
+            with open(path, 'rb') as fh:
+                fh.seek(start)
+                remaining = length
+                while remaining:
+                    chunk = fh.read(min(65536, remaining))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    remaining -= len(chunk)
+        except (BrokenPipeError, ConnectionResetError):
+            return
 
     # ---------- statik dosyalar (Range destekli) ----------
     def send_head(self):
@@ -1446,11 +1560,19 @@ class Handler(auth_api.AuthAPI, uploads_api.UploadAPI, courses_api.CourseAPI,
     # ---------- yönlendirme ----------
     def do_GET(self):
         parsed = urlparse(self.path)
+        if parsed.path.startswith('/uploads/'):
+            return self._serve_upload(parsed.path[len('/uploads/'):])
         if parsed.path == '/ws':
             return self.ws_handshake(parsed)
         if parsed.path.startswith('/api/'):
             return self.api('GET', parsed)
         return super().do_GET()
+
+    def do_HEAD(self):
+        parsed = urlparse(self.path)
+        if parsed.path.startswith('/uploads/'):
+            return self._serve_upload(parsed.path[len('/uploads/'):], head_only=True)
+        return super().do_HEAD()
 
     def do_POST(self):
         parsed = urlparse(self.path)
@@ -1517,7 +1639,7 @@ class Handler(auth_api.AuthAPI, uploads_api.UploadAPI, courses_api.CourseAPI,
                             ws_tickets.revoke_for_user(conn, who['id'])
                 log_activity(who, 'auth.logout', 'user', (who or {}).get('email', ''),
                              {}, self._client_ip())
-                return self._send_json(200, {'ok': True})
+                return self._send_json(200, {'ok': True}, clear_media_cookie=True)
 
             if path == '/api/progress/start' and method == 'POST':
                 return self.api_progress_start()

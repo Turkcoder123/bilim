@@ -2773,30 +2773,27 @@ class Handler(SimpleHTTPRequestHandler):
             # bolanda yzyna alynýar (aşakda `rl_release`).
             if not rl_allow(conn, 'login_ip', ip_rl) or not rl_allow(conn, 'login_pw', email):
                 return self._send_json(429, {'error': 'Köp nädogry synanyşyk. 10 minutdan soň synanyşyň'})
+            # Access code diňe täze hasap döredilende barlanýar. Bar bolan
+            # hasabyň roly DB-den alynýar; girişde saýlanan rol hem-de kod täsir etmeýär.
             code_row = None
-            if access_raw:
+            if row is None and access_raw:
                 code_row, cerr = find_access_code(conn, access_raw)
                 if cerr:
                     return self._send_json(400, {'error': cerr})
                 if not is_owner and code_row['role'] != role:
                     return self._send_json(400, {
                         'error': 'Code başga rol üçin: ' + ROLE_NAMES.get(code_row['role'], code_row['role'])})
-            final_role = 'owner' if is_owner else (code_row['role'] if code_row else role)
+            final_role = ('owner' if is_owner else row['role']) if row is not None else (
+                'owner' if is_owner else (code_row['role'] if code_row else role))
 
             if row is not None:
                 if not verify_password(password, row['salt'], row['hash']):
                     applog.warn('auth.fail', reason='bad_password', ip=ip_rl)
                     return self._send_json(401, {'error': 'parol nädogry'})
-                # Parol syýasaty diňe TÄZE hasaplar üçin; köne hasaplar işläp dur.
-                if row['role'] == 'owner' and not is_owner:
-                    return self._send_json(403, {'error': 'Bu hasap «Baş ýönetim» — dogry roly saýlaň'})
-                if not is_owner and row['role'] != final_role and code_row is None:
-                    return self._send_json(403, {
-                        'error': 'Bu rol üçin access code gerek (hasabyňyzyň roly: %s)'
-                                 % ROLE_NAMES.get(row['role'], row['role'])})
+                # Bar bolan hasabyň roluny hiç haçan forma meýdanyndan üýtgetme.
             else:
                 if final_role != 'student' and not is_owner and code_row is None:
-                    return self._send_json(403, {'error': 'Bu rol üçin access code gerek'})
+                    return self._send_json(403, {'error': 'Täze mugallym/ýönetim hasaby üçin access code gerek'})
                 pw_problem = pwhash.password_problem(password, cfg.PASSWORD_MIN_LEN)
                 if pw_problem:
                     # Parol syýasaty boýunça ret = hüjüm däl -> synanyşyk hasaba alynmaýar

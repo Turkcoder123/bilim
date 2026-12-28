@@ -1120,7 +1120,7 @@ class Handler(auth_api.AuthAPI, uploads_api.UploadAPI, courses_api.CourseAPI,
     STATIC_EXT = ('.html', '.js', '.css', '.webmanifest', '.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg',
                   '.ico', '.pdf', '.mp4', '.webm', '.mp3', '.ogg', '.wav', '.woff', '.woff2', '.ttf')
     STATIC_DIRS = ('icons/', 'img/', 'video/', 'books/')
-    STATIC_ROOT_FILES = ('index.html', 'manifest.webmanifest', 'sw.js', 'app.js', 'style.css',
+    STATIC_ROOT_FILES = ('index.html', 'welcome.html', 'login.html', 'manifest.webmanifest', 'sw.js', 'app.js', 'style.css',
                          'courses.js', 'books.js', 'qr.js', 'boot.js', 'mobmenu.js',
                          'app-core.js', 'app-courses.js', 'app-learning.js', 'app-ai-chat-events.js',
                          'app-search-admin.js', 'app-content.js', 'app-attendance.js', 'app-auth.js', 'app-dashboard.js', 'app-chat-tools.js',

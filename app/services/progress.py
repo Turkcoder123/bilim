@@ -12,7 +12,7 @@ serwer tarapyndan barlanýar:
 | `room`   | otag bar | 5 |
 | `event`  | çäre bar | 10 |
 | `memory` | sessiýa açyk, geçen wagt ≥ çäk, hereket sany dogry | 30 (bir gezek) |
-| `math`   | sessiýa açyk, netije 0–20, geçen wagt netijä deň | 5 / dereje |
+| `math`   | serwer döreden 10 sorag, jogaplar we sessiýa wagty barlanýar | 5 / dereje |
 
 Her hadysa `event_id` boýunça bir gezek ýazylýar (ýene ibermek XP goşmaýar).
 """

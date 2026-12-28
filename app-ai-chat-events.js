@@ -477,9 +477,10 @@ function openMath() {
     return;
   }
   renderMath();
+  const activeGame = mathGame;
   xpStart('math').then(sid => {
+    if (mathGame !== activeGame) return;
     xpSessions.math = sid;
-    if (!mathGame) return;
     if (sid && Array.isArray(xpSessions.mathChallenge) && xpSessions.mathChallenge.length === 10) {
       mathGame.questions = xpSessions.mathChallenge;
       mathGame.total = mathGame.questions.length;

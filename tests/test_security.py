@@ -113,6 +113,18 @@ class SecurityTest(unittest.TestCase):
             status, _ = self.server.request(method, path, body={} if method != 'GET' else None)
             self.assertEqual(status, 401, '%s %s auth-syz açyk' % (method, path))
 
+    def test_existing_staff_login_does_not_require_access_code_or_selected_role(self):
+        # Hasaby ilki okuwçy hökmünde döredip, DB-de mugallym edip belleýäris.
+        self.server.login('staff-login@example.com')
+        self.server.sql("UPDATE users SET role = 'teacher' WHERE email = ?",
+                        ('staff-login@example.com',))
+
+        # Giriş formasyndaky default 'student' roly iberilse-de,
+        # serwer DB-däki mugallym roluny saklamaly we access code soramaly däl.
+        token, user = self.server.login('staff-login@example.com', role='student')
+        self.assertTrue(token)
+        self.assertEqual(user.get('role'), 'teacher')
+
     def test_token_is_not_in_logs(self):
         token, _ = self.server.login('log-check@example.com')
         # WS el sıkışmasynda token URL-de bolýar — loga düşmelidämi?

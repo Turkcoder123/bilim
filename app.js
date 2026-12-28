@@ -1650,7 +1650,7 @@ function renderCourses() {
         <div class="course-body">
           <h3>${esc(c.title)} <span>${esc(c.sub)}</span></h3>
           <p class="level">${esc(c.catName || 'Mugallym kursy')} · ${esc(c.level)}${c.byName ? ' · Döreden: ' + esc(c.byName) : ''}</p>
-          ${c.startDate || c.endDate ? `<p class="course-dates">${c.startDate ? 'Başlangyç: ' + esc(c.startDate) : ''}${c.durationMonths ? ' · ' + c.durationMonths + ' aý' : ''}${c.endDate ? ' · Bitiş: ' + esc(c.endDate) : ''}</p>` : ''}
+          ${c.startAt || c.startDate || c.endAt || c.endDate ? `<p class="course-dates">${(c.startAt || c.startDate) ? 'Başlangyç: ' + esc(c.startAt || c.startDate) : ''}${c.durationMonths ? ' · ' + c.durationMonths + ' aý' : ''}${(c.endAt || c.endDate) ? ' · Bitiş: ' + esc(c.endAt || c.endDate) : ''}</p>` : ''}
           ${enr ? `<p class="enrolled-note">${esc(enr.teacher)} · ${esc(enr.cls)}</p>` : ''}
           <p class="modules">
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>
@@ -1724,9 +1724,9 @@ function openCourse(id) {
           <div><dt>Dereje</dt><dd>${esc(c.level)}</dd></div>
           ${c.band ? `<div><dt>Basgançak</dt><dd>${esc(c.band)}</dd></div>` : ''}
           <div><dt>Modul</dt><dd>${c.modules}</dd></div>
-          ${c.startDate ? `<div><dt>Başlangyç</dt><dd>${esc(c.startDate)}</dd></div>` : ''}
+          ${c.startAt || c.startDate ? `<div><dt>Başlangyç</dt><dd>${esc(c.startAt || c.startDate)}</dd></div>` : ''}
           ${c.durationMonths ? `<div><dt>Dowamlylyk</dt><dd>${c.durationMonths} aý</dd></div>` : ''}
-          ${c.endDate ? `<div><dt>Bitiş</dt><dd>${esc(c.endDate)}</dd></div>` : ''}
+          ${c.endAt || c.endDate ? `<div><dt>Bitiş</dt><dd>${esc(c.endAt || c.endDate)}</dd></div>` : ''}
           ${teachers.length ? `<div><dt>Mugallymlar</dt><dd>${esc(teachers.join(', '))}</dd></div>` : ''}
         </dl>
         ${isStaff()
@@ -4940,15 +4940,15 @@ if (tCourseForm) {
 
     const user = currentUser();
     const level = $('#c-level').value;
-    const startDate = $('#c-start-date').value;
+    const startAt = $('#c-start-date').value;
     const durationMonths = Math.round(Number($('#c-duration-months').value));
     const teacherId = Number($('#c-teacher').value || (user && user.id) || 0);
-    if (!startDate || !Number.isFinite(durationMonths) || durationMonths < 1 || durationMonths > 36) {
+    if (!startAt || !Number.isFinite(durationMonths) || durationMonths < 1 || durationMonths > 36) {
       toast('Başlangyç senesini we 1–36 aý dowamlylygy saýlaň'); return;
     }
     if (apiState.mode === 'server') {
       try {
-        const res = await api('/api/courses', { method: 'POST', body: { title, code: codeOf(title), level, modules, startDate, durationMonths, teacherId } });
+        const res = await api('/api/courses', { method: 'POST', body: { title, code: codeOf(title), level, modules, startAt, durationMonths, teacherId } });
         remote.courses = remote.courses.concat([res.course]);
       } catch (err) {
         toast(err.message || 'Kurs goşulmady');
@@ -4967,7 +4967,7 @@ if (tCourseForm) {
         by: sessionEmail(),
         byName: user ? user.name : 'Mugallym',
         teachers: user ? [user.name] : [],
-        startDate, durationMonths
+        startDate: startAt.slice(0, 10), startAt, durationMonths
       });
       writeJSON(K_COURSES, list);
     }

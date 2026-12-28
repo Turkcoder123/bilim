@@ -234,6 +234,7 @@ CREATE TABLE IF NOT EXISTS progress_sessions (
   started INTEGER NOT NULL,
   expires INTEGER NOT NULL,
   created INTEGER NOT NULL,
+  payload TEXT NOT NULL DEFAULT '{}',
   FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_progress_sessions_user ON progress_sessions(user_id, kind, ref);

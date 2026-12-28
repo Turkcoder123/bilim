@@ -49,6 +49,10 @@ def ensure_compatibility_columns(conn):
     if 'rev' not in progress:
         conn.execute('ALTER TABLE progress ADD COLUMN rev INTEGER NOT NULL DEFAULT 1')
 
+    progress_sessions = columns('progress_sessions')
+    if 'payload' not in progress_sessions:
+        conn.execute("ALTER TABLE progress_sessions ADD COLUMN payload TEXT NOT NULL DEFAULT '{}'")
+
     sessions = columns('sessions')
     if 'expires' not in sessions:
         conn.execute('ALTER TABLE sessions ADD COLUMN expires INTEGER')

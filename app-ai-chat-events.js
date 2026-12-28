@@ -423,6 +423,13 @@ if (modalBody) {
 let mathGame = null;
 
 function nextMathQuestion() {
+  const challenge = mathGame && mathGame.questions;
+  if (Array.isArray(challenge) && challenge[mathGame.round]) {
+    const item = challenge[mathGame.round];
+    const answer = item.op === '+' ? item.a + item.b : item.op === '-' ? item.a - item.b : item.a * item.b;
+    mathGame.q = { ...item, answer };
+    return;
+  }
   const ops = ['+', '-', '×'];
   const op = ops[Math.floor(Math.random() * ops.length)];
   const a = 2 + Math.floor(Math.random() * 18);
@@ -440,6 +447,12 @@ function nextMathQuestion() {
 
 function renderMath() {
   const g = mathGame;
+  if (g.loading || g.error) {
+    openModal('Mental arifmetik', `
+      <p class="empty-hint">${g.loading ? 'Synag taýýarlanýar…' : esc(g.error)}</p>
+      <div class="form-foot"><button class="btn ghost sm" type="button" id="math-restart">Täzeden</button></div>`);
+    return;
+  }
   const d = isLoggedIn() ? getData() : defaultData();
   const best = (d.math && d.math.best) || 0;
   openModal('Mental arifmetik', `
@@ -453,10 +466,33 @@ function renderMath() {
 }
 
 function openMath() {
-  mathGame = { round: 0, total: 10, score: 0, locked: false, q: null };
-  nextMathQuestion();
+  const serverChallenge = apiState.mode === 'server' && !!apiState.token;
+  mathGame = {
+    round: 0, total: 10, score: 0, locked: false, q: null,
+    answers: [], questions: null, loading: serverChallenge, error: ''
+  };
+  if (!serverChallenge) {
+    nextMathQuestion();
+    renderMath();
+    return;
+  }
   renderMath();
-  if (apiState.mode === 'server') xpStart('math').then(sid => { xpSessions.math = sid; });
+  const activeGame = mathGame;
+  xpStart('math').then(sid => {
+    if (mathGame !== activeGame) return;
+    xpSessions.math = sid;
+    if (sid && Array.isArray(xpSessions.mathChallenge) && xpSessions.mathChallenge.length === 10) {
+      mathGame.questions = xpSessions.mathChallenge;
+      mathGame.total = mathGame.questions.length;
+      mathGame.round = 0;
+      mathGame.loading = false;
+      nextMathQuestion();
+    } else {
+      mathGame.loading = false;
+      mathGame.error = 'Synagy serwerden alyp bolmady. Täzeden synanyşyň.';
+    }
+    renderMath();
+  });
 }
 
 function mathAnswer(value) {
@@ -464,6 +500,7 @@ function mathAnswer(value) {
   if (!g || g.locked || !g.q) return;
   g.locked = true;
   const ok = value === g.q.answer;
+  g.answers.push(value);
   if (ok) g.score++;
   $$('[data-math]', modalBody).forEach(b => {
     const val = Number(b.dataset.math);
@@ -500,7 +537,7 @@ function mathFinish() {
     <div class="form-foot"><button class="btn primary sm" type="button" id="math-restart">Täzeden oýna</button></div>`);
   if (local) { show(gained); toast('Mental arifmetik · +' + gained + ' XP'); return; }
   show(0);
-  xpComplete({ kind: 'math', score: g.score, sid: xpSessions.math }).then(res => {
+  xpComplete({ kind: 'math', answers: g.answers, sid: xpSessions.math }).then(res => {
     xpSessions.math = '';
     if (res && res.awarded) { show(res.awarded); toast('Mental arifmetik · +' + res.awarded + ' XP'); }
     else if (res && res.error) toast('Mental arifmetik · ' + res.error);

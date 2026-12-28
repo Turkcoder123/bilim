@@ -17,6 +17,7 @@ class DatabaseBootstrapTest(unittest.TestCase):
             CREATE TABLE email_codes (email TEXT PRIMARY KEY);
             CREATE TABLE progress (user_id INTEGER PRIMARY KEY);
             CREATE TABLE sessions (token TEXT PRIMARY KEY, user_id INTEGER, created INTEGER);
+            CREATE TABLE progress_sessions (sid TEXT PRIMARY KEY, user_id INTEGER, kind TEXT, ref TEXT, started INTEGER, expires INTEGER, created INTEGER);
         """)
 
     def tearDown(self):
@@ -32,6 +33,7 @@ class DatabaseBootstrapTest(unittest.TestCase):
             'email_codes': {'access_code'},
             'progress': {'rev'},
             'sessions': {'expires'},
+            'progress_sessions': {'payload'},
         }
         for table, names in expected.items():
             actual = {row['name'] for row in self.conn.execute('PRAGMA table_info(%s)' % table)}

@@ -70,7 +70,7 @@ function scheduleServerRecovery() {
     if (typeof loadPermCatalog === 'function') await loadPermCatalog();
     const cur = $$('.view').find(v => v.classList && v.classList.contains('active'));
     const curName = cur ? String(cur.id || '').replace(/^view-/, '') : '';
-    const hv = hashViewAndCode();
+    const hv = pageViewAndCode();
     if (typeof renderAll === 'function') renderAll();
     if (curName === 'welcome' && isLoggedIn()) {
       showView(hv.view && VIEW_TITLES[hv.view] && hv.view !== 'welcome' ? hv.view : 'home');
@@ -143,8 +143,8 @@ async function boot() {
   setupDrawObserver();
 
   /* #room / #book / #course / #event boş kontekstde açylmaly däl */
-  const hv0 = hashViewAndCode();
-  let startView = hv0.view;
+  const hv0 = pageViewAndCode();
+  let startView = isLoginPage ? 'login' : isWelcomePage ? 'welcome' : hv0.view;
   const guarded = startView === 'room' ? 'chats'
     : startView === 'book' ? 'library'
       : startView === 'course' ? 'courses'
@@ -153,8 +153,7 @@ async function boot() {
   const page = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
   const isWelcomePage = page === 'welcome.html';
   const isLoginPage = page === 'login.html';
-  /* Login sayfası URL hash'inden bağımsız olarak daima giriş görünümünde açılmalı. */
-  if (isLoginPage && location.hash !== '#login') history.replaceState(null, '', location.pathname + location.search + '#login');
+  /* Giriş sayfası dosya adıyla belirlenir; hash yönlendirmesi kullanılmaz. */
   const attLink = hv0.view === 'attendance' && hv0.code;
   const loginCodeLink = !!hv0.code && hv0.view === 'login';
   if (!isLoggedIn() && !isWelcomePage && !isLoginPage && !attLink && !loginCodeLink) {

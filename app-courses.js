@@ -388,4 +388,3 @@ if (libTabs) {
   });
 }
 
-/* ---------- Kitabyň özeti (books.js maglumatlary + PDF) ---------- */

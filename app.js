@@ -651,7 +651,7 @@ const MOBI_SHEET = [
 function openMobileMenu() {
   const staff = isStaff();
   const activeView = (views.find(v => v.classList.contains('active')) || { id: 'view-home' }).id.replace('view-', '');
-  const items = MOBI_SHEET.filter(it => (!it[2] || staff) && (staff || !STUDENT_ONLY_VIEWS.includes(it[0])));
+  const items = MOBI_SHEET.filter(it => (!it[2] || staff) && (!staff || !STUDENT_ONLY_VIEWS.includes(it[0])));
   const html = `
     <label class="search sheet-search">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16.2 16.2 4.3 4.3"/></svg>

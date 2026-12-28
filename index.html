@@ -402,7 +402,7 @@
 
       <!-- ================= BAŞ SAHYPA ================= -->
       <section class="view active" id="view-home">
-        <section class="hero">
+        <section class="hero guest-only">
           <div class="hero-copy">
             <span class="pill">Bilim dünýäsine hoş geldiňiz!</span>
             <h1>Öwren. Ös.<br>Üstünlik gazan.</h1>
@@ -420,15 +420,10 @@
                    width="1200" height="800" fetchpriority="high" decoding="async"
                    alt="Ak stoluň üstünde spiral depder, gara galam, kagyz gysgyç we çyzgyç; arka tarapda noutbuk we ak käse.">
             </figure>
-            <dl class="sheet">
-              <div><dt>Kurs</dt><dd>23</dd></div>
-              <div><dt>Kitap</dt><dd>16</dd></div>
-              <div><dt>Ekran</dt><dd>21</dd></div>
-            </dl>
           </div>
         </section>
 
-        <section class="stats auth-only" id="stats" data-student-only>
+        <section class="stats auth-only" id="stats">
           <div class="card continue-card">
             <div class="ring" aria-hidden="true">
               <svg viewBox="0 0 64 64" fill="none">
@@ -460,7 +455,7 @@
           </div>
         </section>
 
-        <section class="section auth-only" id="my-courses-section" data-student-only>
+        <section class="section auth-only" id="my-courses-section">
           <div class="section-head">
             <h2 id="my-courses-title">Mening kurslarym</h2>
             <p id="my-courses-sub">Ýazyldyň kurslar we modullaryňyzyň ösüşi.</p>
@@ -468,74 +463,15 @@
           <div class="my-courses" id="my-courses"></div>
         </section>
 
-        <section class="section">
-          <div class="section-head">
-            <h2>Öwreniş ýoly</h2>
-            <p>Dört basgançak: başlangyçdan synaglara çenli.</p>
+        <section class="dashboard-head auth-only" id="dashboard-head">
+          <div>
+            <span class="pill" id="dashboard-role">Okuwçy paneli</span>
+            <h1 id="dashboard-title">Hoş geldiňiz</h1>
+            <p class="sub" id="dashboard-sub">Okuw ösüşiňizi we indiki ädimleriňizi şu ýerden görüň.</p>
           </div>
-          <figure class="fig draw path-fig" data-draw aria-hidden="true">
-            <svg viewBox="0 0 640 150" fill="none">
-              <path data-ln pathLength="1" class="ln-dim" d="M20 130h600"/>
-              <path data-ln pathLength="1" class="ln-blue" d="M60 110C180 110 200 78 300 78s120-32 220-32"/>
-              <circle data-ln pathLength="1" class="ln-blue" cx="60" cy="110" r="9"/>
-              <circle data-ln pathLength="1" class="ln-blue" cx="300" cy="78" r="9"/>
-              <circle data-ln pathLength="1" class="ln-blue" cx="520" cy="46" r="9"/>
-              <path data-ln pathLength="1" d="M520 37V20M508 20h24"/>
-              <path data-ln pathLength="1" class="ln-dim" d="M60 130v-8M300 130v-8M520 130v-8"/>
-            </svg>
-          </figure>
-          <ol class="levels">
-            <li><b>Başlangyç</b><span>Beginner – Elementary · A1</span></li>
-            <li><b>Orta</b><span>Pre-Intermediate – Intermediate · A2–B1</span></li>
-            <li><b>Ýokary</b><span>Upper-Intermediate – Advanced · B2–C1</span></li>
-            <li><b>Synag</b><span>Netijäni barlamak</span></li>
-          </ol>
+          <div class="hero-actions" id="dashboard-actions"></div>
         </section>
 
-        <section class="section">
-          <div class="section-head">
-            <h2>Bölümler</h2>
-            <p>Ähli ekranlar bir ýerden.</p>
-          </div>
-          <div class="tiles">
-            <button class="tile" type="button" data-goto="library">
-              <span class="tile-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4h4v16H4zM10 4h4v16h-4z"/><path d="m15.5 5 3.5-1 3.7 15-3.5 1z"/></svg></span>
-              <b>Kitaphana</b><span>16 kitap, 4 dereje</span>
-            </button>
-            <button class="tile" type="button" data-goto="exams">
-              <span class="tile-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="6" y="4.5" width="12" height="16.5" rx="2.5"/><path d="M9.5 3h5v3.5h-5zM9.5 11.5h5M9.5 15.5h3.5"/></svg></span>
-              <b>Synaglar</b><span>10 soragly test</span>
-            </button>
-            <button class="tile" type="button" data-goto="videos">
-              <span class="tile-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3.5"/><path d="m10.2 9 5 3-5 3z"/></svg></span>
-              <b>Wideo sapaklar</b><span>Gysga sapaklar</span>
-            </button>
-            <button class="tile" type="button" data-goto="ai">
-              <span class="tile-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="8" width="14" height="11" rx="3.5"/><path d="M12 4.5V8M9 13h.01M15 13h.01M9.5 16.2h5"/></svg></span>
-              <b>AI kömekçi</b><span>Soraglara jogap</span>
-            </button>
-            <button class="tile" type="button" data-goto="chats">
-              <span class="tile-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5.5h16a1 1 0 0 1 1 1V15a1 1 0 0 1-1 1H9.5L4.5 20V6.5a1 1 0 0 1 1-1z"/></svg></span>
-              <b>Çat otagları</b><span>4 otağa goşul</span>
-            </button>
-            <button class="tile" type="button" data-goto="map">
-              <span class="tile-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21c4.5-4 7-7.6 7-11a7 7 0 1 0-14 0c0 3.4 2.5 7 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg></span>
-              <b>Karta</b><span>3 gat, 4 otağ</span>
-            </button>
-            <button class="tile" type="button" data-goto="games">
-              <span class="tile-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="2.5" y="7.5" width="19" height="10" rx="5"/><path d="M7 10.5v4M5 12.5h4M15.5 11h.01M18 13.5h.01"/></svg></span>
-              <b>Kiçi oyunlar</b><span>6 oýun</span>
-            </button>
-            <button class="tile" type="button" data-goto="events">
-              <span class="tile-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="16" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17"/></svg></span>
-              <b>Çäreler</b><span>2 waka</span>
-            </button>
-            <button class="tile" type="button" data-goto="attendance">
-              <span class="tile-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="4.5" width="14" height="16.5" rx="2.5"/><path d="M9.5 3h5v3.5h-5z"/><path d="m9.2 13 2.1 2.1 4-4.4"/></svg></span>
-              <b>Gatnaşyk</b><span>Ýoklama · gatnaşyk %</span>
-            </button>
-          </div>
-        </section>
       </section>
 
       <!-- ================= KURSLAR ================= -->
@@ -1005,6 +941,10 @@
         </div>
 
         <div class="tabs panel-tabs" id="panel-tabs" role="tablist" aria-label="Panel bölümleri"></div>
+        <div class="card panel-empty" id="panel-empty" hidden>
+          <h2>Panel bölümi elýeterli däl</h2>
+          <p class="empty-hint">Hasabyňyza degişli dolandyryş rugsatlary entek berilmändir. Administrator bilen habarlaşyň.</p>
+        </div>
 
         <div class="ptab" data-ptab="codes" hidden>
 
@@ -1114,7 +1054,7 @@
           </section>
 
         <div class="teacher-grid">
-          <div class="card t-card">
+          <div class="card t-card" data-need="content.course">
             <h2>Kurs döretmek</h2>
             <form id="course-form" class="t-form" novalidate>
               <div class="field">
@@ -1152,7 +1092,7 @@
             </form>
           </div>
 
-          <div class="card t-card">
+          <div class="card t-card" data-need="content.event">
             <h2>Çäre döretmek</h2>
             <form id="event-form" class="t-form" novalidate>
               <div class="field">
@@ -1170,7 +1110,7 @@
           </div>
         </div>
 
-        <section class="section">
+        <section class="section" data-need="content.course">
           <div class="section-head">
             <h2>Döredilen kurslar</h2>
             <p>Bu enjamda ähli hasaplar üçin «Kurslar» ekranynda görkezilýär.</p>
@@ -1178,7 +1118,7 @@
           <div class="my-courses" id="teacher-courses"></div>
         </section>
 
-        <section class="section">
+        <section class="section" data-need="content.event">
           <div class="section-head">
             <h2>Döredilen çäreler</h2>
             <p>«Çäreler» ekranynda görkezilýär.</p>
@@ -1186,7 +1126,7 @@
           <div class="my-courses" id="teacher-events"></div>
         </section>
 
-        <section class="section">
+        <section class="section" data-need="users.view">
           <div class="section-head">
             <h2>Hasaplar</h2>
             <p>Şu enjamda saklanýan hasaplar.</p>

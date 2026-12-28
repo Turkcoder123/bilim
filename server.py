@@ -578,36 +578,6 @@ def ensure_user_code(conn, row):
 # ----------------------------------------------------------------------
 # Mazmun (content): kurslar, sapaklar, synaglar, çäreler, kitaplar, oýunlar, otaglar
 # ----------------------------------------------------------------------
-CONTENT_KINDS = ('course', 'lesson', 'exam', 'book', 'game', 'event', 'room')
-CONTENT_SECTION = {'course': 'courses', 'lesson': 'lessons', 'exam': 'exams', 'event': 'events',
-                   'book': 'books', 'game': 'games', 'room': 'rooms'}
-
-
-def seed_content(conn):
-    """Boş `content` tablisasyny `seed.json`-dan doldurýar (bir gezek)."""
-    if conn.execute('SELECT 1 FROM content LIMIT 1').fetchone():
-        return 0
-    try:
-        with open(os.path.join(ROOT, 'seed.json'), 'r', encoding='utf-8') as fh:
-            seed = json.load(fh)
-    except Exception:
-        return 0
-    now = now_ms()
-    n = 0
-    for kind, section in CONTENT_SECTION.items():
-        for i, item in enumerate(seed.get(section) or []):
-            if not isinstance(item, dict):
-                continue
-            key = str(item.get('id') or item.get('name') or item.get('title') or '')
-            title = str(item.get('title') or item.get('name') or '')
-            conn.execute(
-                'INSERT INTO content(kind, key, title, data, sort, created, updated) VALUES (?,?,?,?,?,?,?)',
-                (kind, key, title, json.dumps(item, ensure_ascii=False), i, now, now))
-            n += 1
-    conn.commit()
-    return n
-
-
 def row_content(row):
     try:
         data = json.loads(row['data'])
@@ -663,7 +633,29 @@ def save_content(conn, kind, data, cid=None, owner=None):
     if not isinstance(data, dict):
         return None, 'maglumat obýekt bolmaly'
     clean = {k: v for k, v in data.items() if not str(k).startswith('_')}
-    key = str(clean.get('id') or clean.gefrom app.content_seed import CONTENT_KINDS, CONTENT_SECTION, seed_contentdated = ? WHERE id = ?',
+    key = str(clean.get('id') or clean.get('name') or clean.get('title') or '')
+    title = str(clean.get('title') or clean.get('name') or '')
+    if not title:
+        return None, 'ady (title) hökman'
+    now = now_ms()
+    payload = json.dumps(clean, ensure_ascii=False)
+    if cid is None:
+        sort = conn.execute('SELECT COALESCE(MAX(sort), 0) + 1 AS n FROM content WHERE kind = ?', (kind,)).fetchone()['n']
+        own = owner or {}
+        owner_id = own.get('id') or clean.get('authorId') or None
+        owner_name = own.get('name') or clean.get('byName') or ''
+        owner_role = own.get('role') or ''
+        cur = conn.execute(
+            'INSERT INTO content(kind, key, title, data, sort, created, updated, owner_id, owner_name, owner_role) '
+            'VALUES (?,?,?,?,?,?,?,?,?,?)',
+            (kind, key, title, payload, int(clean.get('sort') or sort), now, now,
+             owner_id, owner_name, owner_role))
+        conn.commit()
+        return conn.execute('SELECT * FROM content WHERE id = ?', (cur.lastrowid,)).fetchone(), None
+    row = conn.execute('SELECT * FROM content WHERE id = ?', (cid,)).fetchone()
+    if not row:
+        return None, 'ýazgy tapylmady'
+    conn.execute('UPDATE content SET key = ?, title = ?, data = ?, updated = ? WHERE id = ?',
                  (key, title, payload, now, cid))
     conn.commit()
     return conn.execute('SELECT * FROM content WHERE id = ?', (cid,)).fetchone(), None

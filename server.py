@@ -2147,19 +2147,34 @@ class Handler(SimpleHTTPRequestHandler):
             pass
 
     def _read_json(self):
-        """JSON göwdüni okap, DICT gaýtarýar (göwde örän uly bolsa 413)."""
-        try:
-            length = int(self.headers.get('Content-Length') or 0)
-        except ValueError:
-            length = 0
-        if length <= 0:
+        """JSON göwdüni howpsuz okap, DICT gaýtarýar."""
+        # Reject ambiguous framing instead of silently treating malformed
+        # Content-Length as an empty request body (request-smuggling defense).
+        if self.headers.get('Transfer-Encoding'):
+            raise ValueError('Transfer-Encoding desteklenmeýär')
+        lengths = self.headers.get_all('Content-Length') or []
+        if len(lengths) > 1:
+            raise ValueError('Content-Length gaýtalandy')
+        if not lengths:
             return {}
+        raw_length = str(lengths[0]).strip()
+        if not raw_length or not raw_length.isdigit():
+            raise ValueError('Content-Length nädogry')
+        length = int(raw_length)
         if length > cfg.MAX_BODY_BYTES:
             raise PayloadTooLarge('göwde örän uly')
+        if length == 0:
+            return {}
+        content_type = (self.headers.get('Content-Type') or '').split(';', 1)[0].strip().lower()
+        if content_type != 'application/json' and not (
+                content_type.startswith('application/') and content_type.endswith('+json')):
+            raise ValueError('Content-Type application/json bolmaly')
         raw = self.rfile.read(length)
+        if len(raw) != length:
+            raise ValueError('göwde doly iberilmedi')
         try:
             data = json.loads(raw.decode('utf-8'))
-        except Exception:
+        except (UnicodeDecodeError, json.JSONDecodeError):
             raise ValueError('invalid json')
         if not isinstance(data, dict):
             raise ValueError('obýekt gerek')
@@ -4520,6 +4535,18 @@ class Handler(SimpleHTTPRequestHandler):
 
     # ---------- WebSocket ----------
     def ws_handshake(self, parsed):
+        # Browser WebSocket handshakes carry Origin. Reject cross-origin
+        # browser connections to prevent cross-site WebSocket hijacking.
+        # Non-browser clients may omit Origin and still authenticate by ticket.
+        origin = self.headers.get('Origin')
+        if origin:
+            origin_url = urlparse(origin)
+            request_host = (self.headers.get('Host') or '').strip().lower()
+            if (origin_url.scheme not in ('http', 'https') or not origin_url.netloc
+                    or origin_url.netloc.lower() != request_host
+                    or origin_url.username or origin_url.password
+                    or origin_url.path or origin_url.params or origin_url.query or origin_url.fragment):
+                return self._send_json(403, {'error': 'WebSocket origin rugsat berilmedi'})
         query = parse_qs(parsed.query)
         ticket = (query.get('ticket') or [''])[0]
         token = (query.get('token') or [''])[0]

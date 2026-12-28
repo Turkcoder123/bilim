@@ -1302,7 +1302,7 @@ class Handler(auth_api.AuthAPI, uploads_api.UploadAPI, courses_api.CourseAPI,
                     if user.get('role') == 'student':
                         allowed = bool(conn.execute(
                             "SELECT 1 FROM exam_attempts WHERE user_id = ? AND exam_key IN (?, ?) "
-                            "AND status IN ('open', 'finished') LIMIT 1",
+                            "AND status IN ('open', 'done') LIMIT 1",
                             (user['id'], str(content_ref['key'] or ''), str(content_ref['id'])),
                         ).fetchone())
                     else:

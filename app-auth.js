@@ -137,13 +137,17 @@ function applyContent(c) {
 }
 
 const allCourses = () => COURSES.concat(customCourses());
+/* Hakyky çäre bar bolsa diňe hakyky ýazgylary görkez; ýok bolsa demo nusgalaryny görkez. */
 const allEvents = () => {
+  const actual = customEvents();
+  const source = actual.length ? actual : EVENTS.map(event => Object.assign({}, event, { _mock: true }));
   const merged = new Map();
-  [...EVENTS, ...customEvents()].forEach(event => {
+  source.forEach(event => {
     if (!event) return;
     const title = String(event.title || event.name || '').trim().toLocaleLowerCase();
     const date = String(event.date || '').trim().toLocaleLowerCase();
-    const key = title + '|' + date;
+    const id = event._id || event.id || '';
+    const key = id ? 'id:' + id : title + '|' + date;
     if (title) merged.set(key, event);
   });
   return Array.from(merged.values());

@@ -153,6 +153,8 @@ async function boot() {
   const page = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
   const isWelcomePage = page === 'welcome.html';
   const isLoginPage = page === 'login.html';
+  /* Login sayfası URL hash'inden bağımsız olarak daima giriş görünümünde açılmalı. */
+  if (isLoginPage && location.hash !== '#login') history.replaceState(null, '', location.pathname + location.search + '#login');
   const attLink = hv0.view === 'attendance' && hv0.code;
   const loginCodeLink = !!hv0.code && hv0.view === 'login';
   if (!isLoggedIn() && !isWelcomePage && !isLoginPage && !attLink && !loginCodeLink) {

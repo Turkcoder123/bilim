@@ -629,9 +629,11 @@ function openEvent(title) {
   if (eventTitleEl) eventTitleEl.textContent = ev.title;
   if (eventSubEl) eventSubEl.textContent = [ev.date, info.time, info.place].filter(Boolean).join(' · ');
   if (eventTools) {
-    eventTools.innerHTML = joined
-      ? '<span class="pill">Goşuldyňyz</span>'
-      : `<button class="btn primary sm" type="button" data-event="${esc(title)}">Goşulmak</button>`;
+    eventTools.innerHTML = ev._mock
+      ? '<span class="pill">Demo çäre · gatnaşmak elýeterli däl</span>'
+      : joined
+        ? '<span class="pill">Goşuldyňyz</span>'
+        : `<button class="btn primary sm" type="button" data-event="${esc(title)}">Goşulmak</button>`;
   }
   if (eventPage) {
     eventPage.innerHTML = `
@@ -645,8 +647,8 @@ function openEvent(title) {
         </dl>
         <div class="card enroll-card">
           <h3>${joined ? 'Goşuldyňyz' : 'Goşulmak'}</h3>
-          <p>${joined ? 'Bu çärä ýazyldyňyz. Ýatlatma portalda görkeziler.' : 'Ýeriňizi ätiýaç ediň — çäre sanawy çäkli.'}</p>
-          ${joined ? '' : `<button class="btn primary sm" type="button" data-event="${esc(title)}">Goşulmak</button>`}
+          <p>${ev._mock ? 'Bu diňe interfeýsi görkezmek üçin demo çäresidir. Hakyky çäre döredilende şu ýerde görkeziler.' : joined ? 'Bu çärä ýazyldyňyz. Ýatlatma portalda görkeziler.' : 'Ýeriňizi ätiýaç ediň — çäre sanawy çäkli.'}</p>
+          ${joined || ev._mock ? '' : `<button class="btn primary sm" type="button" data-event="${esc(title)}">Goşulmak</button>`}
         </div>
       </aside>
       <div class="book-main">
@@ -680,9 +682,9 @@ function renderEvents() {
             <small>${esc(info.lead)}</small>
           </span>
         </button>
-        <button class="btn ${joined ? 'ghost' : 'primary'} sm join-event ${joined ? 'joined' : ''}" type="button" data-event="${esc(ev.title)}" ${joined ? 'disabled' : ''}>
-          ${joined ? 'Goşuldy' : 'Goşulmak'}
-        </button>
+        ${ev._mock
+          ? '<span class="pill demo-event-label">Demo</span>'
+          : `<button class="btn ${joined ? 'ghost' : 'primary'} sm join-event ${joined ? 'joined' : ''}" type="button" data-event="${esc(ev.title)}" ${joined ? 'disabled' : ''}>${joined ? 'Goşuldy' : 'Goşulmak'}</button>`}
       </article>`;
   }).join('');
 }
@@ -694,6 +696,8 @@ document.addEventListener('click', e => {
   const joinBtn = e.target.closest('[data-event]');
   if (!joinBtn || joinBtn.disabled) return;
   const title = joinBtn.dataset.event;
+  const selectedEvent = eventByTitle(title);
+  if (selectedEvent && selectedEvent._mock) return;
   if (!isLoggedIn()) return;
   let first = false;
   const local = apiState.mode !== 'server';

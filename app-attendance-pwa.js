@@ -1,3 +1,4 @@
+/* ------------------------------------------------------------
    Okuwçy: işjeň ýoklama bildirimi + kod/QR bilen bellemek
    ------------------------------------------------------------ */
 const attLive = { sessions: [], loaded: false, busy: false };
@@ -603,4 +604,3 @@ document.addEventListener('click', e => {
 /* iOS-da beforeinstallprompt bolmaýar — düwmäni el bilen görkezýäris */
 if (isIOS() && !isStandalone()) showInstallButtons(true);
 
-/* Başlatma */

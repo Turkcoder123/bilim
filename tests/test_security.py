@@ -18,6 +18,27 @@ class SecurityTest(unittest.TestCase):
     def tearDownClass(cls):
         cls.server.stop()
 
+    def test_stored_svg_is_sanitized_before_it_reaches_the_browser(self):
+        token, _ = self.server.login('boss@example.com')
+        malicious = (
+            '<path d="M0 0 L1 1" onload="alert(1)" fill="url(https://evil.example/x)"/>'
+            '<script>alert(1)</script>'
+            '<foreignObject><iframe src="https://evil.example"></iframe></foreignObject>'
+        )
+        status, data = self.server.request(
+            'POST', '/api/admin/content',
+            {'kind': 'event', 'data': {'title': 'SVG sanitizer test', 'svg': malicious}},
+            token=token,
+        )
+        self.assertEqual(status, 201, data)
+        safe = data['item']['svg']
+        self.assertIn('<path', safe)
+        self.assertNotIn('onload', safe)
+        self.assertNotIn('url(', safe)
+        self.assertNotIn('script', safe)
+        self.assertNotIn('foreignObject', safe)
+        self.assertNotIn('iframe', safe)
+
     def test_health_does_not_leak_config(self):
         data = self.server.ok('GET', '/api/health')
         self.assertTrue(data.get('ok'))

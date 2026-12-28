@@ -59,6 +59,7 @@ from app.database import Database                            # noqa: E402
 from app.database_migrations import run_migrations             # noqa: E402
 from app.database_bootstrap import ensure_compatibility_columns  # noqa: E402
 from app.content_seed import CONTENT_KINDS, CONTENT_SECTION, seed_content  # noqa: E402
+from app.security.svg import sanitize_svg_fragment             # noqa: E402
 from app.security.permissions import (                            # noqa: E402
     PERM_CATALOG, PERM_IDS, ROLE_PERMS, _perm_lists, effective_perms,
     user_perms, has_perm, perm_payload, clean_perm_input,
@@ -562,6 +563,8 @@ def row_content(row):
         'name': (row['owner_name'] if 'owner_name' in keys else '') or '',
         'role': (row['owner_role'] if 'owner_role' in keys else '') or '',
     } if owner_id else None)
+    if 'svg' in data:
+        data['svg'] = sanitize_svg_fragment(data.get('svg'))
     if not data.get('id'):
         data['id'] = row['key'] or str(row['id'])
     return data
@@ -599,6 +602,8 @@ def save_content(conn, kind, data, cid=None, owner=None):
     if not isinstance(data, dict):
         return None, 'maglumat obýekt bolmaly'
     clean = {k: v for k, v in data.items() if not str(k).startswith('_')}
+    if 'svg' in clean:
+        clean['svg'] = sanitize_svg_fragment(clean.get('svg'))
     key = str(clean.get('id') or clean.get('name') or clean.get('title') or '')
     title = str(clean.get('title') or clean.get('name') or '')
     if not title:

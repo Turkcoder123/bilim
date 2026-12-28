@@ -48,6 +48,9 @@ class TestServer:
             'BILIM_ENV': 'development',
             'BILIM_RL_IP_MAX': '100000',    # synaglar öz IP-sinden köp sorag iberýär
             'BILIM_RL_PASSWORD_MAX': '50',
+            # Legacy token-in-query remains enabled only in the shared test fixture;
+            # dedicated tests explicitly verify the secure disabled configuration.
+            'BILIM_WS_ALLOW_TOKEN': '1',
             'BILIM_WS_PING_SEC': '5',
             'BILIM_PBKDF2_ITERATIONS': '160000',   # synaglaryň tizligi üçin
         })

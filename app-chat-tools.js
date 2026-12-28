@@ -1,3 +1,4 @@
+/* ---------- Goşmaça gurallar: ýükleme, paneller, ses ýazgy ---------- */
 const chatPanel = $('#chat-panel');
 const chatFile = $('#chat-file');
 const chatMediaFile = $('#chat-media-file');
@@ -307,4 +308,3 @@ if (chatLogEl) {
   });
 }
 
-/* ------------------------------------------------------------

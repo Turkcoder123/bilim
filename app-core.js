@@ -467,7 +467,7 @@ function showView(name, fromLocation) {
   document.documentElement.classList.toggle('is-auth', name === 'login' || name === 'welcome');
   document.documentElement.classList.toggle('is-room', name === 'room');
   document.documentElement.classList.toggle('is-tabview', TAB_VIEWS.includes(name));
-  $('.mobi-tab').forEach(a => {
+  $$('.mobi-tab').forEach(a => {
     const active = a.dataset.view === name;
     a.classList.toggle('active', active);
     if (active) a.setAttribute('aria-current', 'page');

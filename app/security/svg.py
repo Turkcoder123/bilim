@@ -11,7 +11,7 @@ _ALLOWED_ATTRIBUTES = {
     'x1', 'x2', 'y1', 'y2', 'width', 'height', 'points', 'transform',
     'opacity', 'fill-opacity', 'stroke-opacity',
 }
-_UNSAFE_VALUE = re.compile(r'(?:javascript:|data:|https?:|url\\s*\\(|//)', re.I)
+_UNSAFE_VALUE = re.compile(r'(?:javascript:|data:|https?:|url\s*\(|//)', re.I)
 
 
 def sanitize_svg_fragment(value, max_length=12000):

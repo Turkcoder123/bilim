@@ -603,7 +603,7 @@ if (loginForm) {
     const target = made ? 'welcome' : (pendingView || 'home');
     if (!made) pendingView = '';
     renderAll();
-    location.replace('home.html');
+    location.replace(pendingView === 'attendance' && pendingAttCode ? 'attendance.html?code=' + encodeURIComponent(pendingAttCode) : 'home.html');
   });
 }
 
@@ -635,7 +635,7 @@ async function applyServerSession(res) {
   const target = made ? 'welcome' : (pendingView || 'home');
   if (!made) pendingView = '';
   renderAll();
-  location.replace('home.html');
+  location.replace(pendingView === 'attendance' && pendingAttCode ? 'attendance.html?code=' + encodeURIComponent(pendingAttCode) : 'home.html');
 }
 
 const loginCodeStep = $('#login-code-step');
@@ -761,7 +761,15 @@ if (logoutBtn) logoutBtn.addEventListener('click', async () => {
 
 /* Hoş geldiňiz ekranyndaky baş düwme: girişsiz -> Giriş ekrany, girişli -> esas sahypa */
 if (welcomeEnter) welcomeEnter.addEventListener('click', () => {
-  if (!isLoggedIn()) { location.href = 'login.html'; return; }
+  if (!isLoggedIn()) {
+    const params = new URLSearchParams(location.search);
+    const next = params.get('next');
+    const code = params.get('attcode');
+    location.href = next === 'attendance' && code
+      ? 'login.html?next=attendance&attcode=' + encodeURIComponent(code)
+      : 'login.html';
+    return;
+  }
   const target = pendingView || 'home';
   pendingView = '';
   showView(target);

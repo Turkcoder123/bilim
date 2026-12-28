@@ -85,6 +85,34 @@ class UploadTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(body, PNG_1PX)
 
+    def test_exam_media_requires_an_exam_attempt_for_students(self):
+        url = 'data:image/png;base64,' + base64.b64encode(PNG_1PX).decode()
+        status, result = self.upload(url)
+        self.assertEqual(status, 200, result)
+        fname = result['url'].split('/', 1)[1]
+        student, _ = self.server.login('exam-media-student@example.com')
+        cookie = {'Cookie': 'bilim_media_token=' + student}
+
+        exam_data = {'id': 'restricted-exam-media', 'title': 'Restricted exam',
+                     'questions': [{'q': 'Question', 'image': 'uploads/' + fname}]}
+        self.server.sql(
+            'INSERT INTO content(kind, key, title, data, sort, created, updated) '
+            'VALUES (?, ?, ?, ?, ?, ?, ?)',
+            ('exam', 'restricted-exam-media', 'Restricted exam',
+             json.dumps(exam_data), 0, 1, 1),
+        )
+        status, _ = self.server.request('GET', '/uploads/' + fname, headers=cookie)
+        self.assertEqual(status, 404)
+
+        self.server.sql(
+            'INSERT INTO exam_attempts(user_id, exam_key, started, ends, status) '
+            'VALUES ((SELECT id FROM users WHERE email = ?), ?, ?, ?, ?)',
+            ('exam-media-student@example.com', 'restricted-exam-media', 1, 9999999999999, 'open'),
+        )
+        status, body = self.server.request('GET', '/uploads/' + fname, headers=cookie)
+        self.assertEqual(status, 200)
+        self.assertEqual(body, PNG_1PX)
+
     def test_login_sets_scoped_http_only_media_cookie(self):
         self.server.login('media-cookie@example.com')
         header = self.server.last_headers.get('Set-Cookie', '')

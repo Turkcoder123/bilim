@@ -1,3 +1,4 @@
+/* Portal maglumatlary: AI şu maglumatlara daýanyp jogap berýär */
 function aiContext() {
   const lines = [];
   lines.push('Kurslar (' + allCourses().length + ' sany):');
@@ -883,4 +884,3 @@ if (attForm) {
   });
 }
 
-/* ------------------------------------------------------------

@@ -245,9 +245,33 @@ def complete(conn, user, body):
         sess = _get_session(conn, user_id, 'course', info['key'], sid)
         if sess is None:
             return 400, {'error': 'kurs sessiýasy tapylmady — sahypany täzeläň'}
-        if _elapsed_sec(sess) < cfg.XP_MODULE_MIN_SEC:
-            return 429, {'error': 'entek ir — moduly biraz soň belläň'}
-        awarded = _award(conn, user_id, 'module:%s:%d' % (info['key'], index), 'module', info['key'])
+        event_id = 'module:%s:%d' % (info['key'], index)
+        already_awarded = conn.execute(
+            'SELECT 1 FROM xp_events WHERE user_id = ? AND event_id = ?',
+            (user_id, event_id),
+        ).fetchone()
+        if already_awarded:
+            awarded = 0
+        else:
+            try:
+                session_payload = json.loads(sess['payload'] or '{}')
+                if not isinstance(session_payload, dict):
+                    session_payload = {}
+            except (TypeError, ValueError, json.JSONDecodeError):
+                session_payload = {}
+            last_module_at = valid.score_int(session_payload.get('last_module_at'), 0, 2**63 - 1) or 0
+            reference_time = last_module_at or int(sess['started'])
+            minimum_interval_ms = max(15, cfg.XP_MODULE_MIN_SEC) * 1000
+            now = now_ms()
+            if now - reference_time < minimum_interval_ms:
+                return 429, {'error': 'moduly öwrenmek üçin azyndan 15 sekunt garaşyň'}
+            awarded = _award(conn, user_id, event_id, 'module', info['key'])
+            if awarded:
+                session_payload['last_module_at'] = now
+                conn.execute(
+                    'UPDATE progress_sessions SET payload = ? WHERE sid = ? AND user_id = ?',
+                    (json.dumps(session_payload, ensure_ascii=False), sid, user_id),
+                )
 
     elif kind == 'video':
         row = _content_row(conn, 'lesson', body.get('id'))

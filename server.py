@@ -59,6 +59,7 @@ from app.security.permissions import (                            # noqa: E402
     PERM_CATALOG, PERM_IDS, ROLE_PERMS, _perm_lists, effective_perms,
     user_perms, has_perm, perm_payload, clean_perm_input,
 )
+from app.services import websocket as websocket_svc
 
 WS_LOCK = websocket_svc.WS_LOCK
 ROOM_CLIENTS = websocket_svc.ROOM_CLIENTS
@@ -81,7 +82,6 @@ from app.api import auth as auth_api, uploads as uploads_api
 from app.api import courses as courses_api, attendance as attendance_api
 from app.api import exams as exams_api, admin as admin_api, chat as chat_api
 from app.api._runtime import bind_api_globals
-from app.services import websocket as websocket_svc
 
 
 APP_VERSION = '1.2.0'

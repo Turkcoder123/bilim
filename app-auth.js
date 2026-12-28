@@ -111,7 +111,7 @@ function mineEvents() {
 function applyContent(c) {
   if (!c || typeof c !== 'object') return;
   if (Array.isArray(c.courses) && c.courses.length) { COURSES = []; remote.courses = c.courses; }
-  if (Array.isArray(c.events)) { EVENTS = []; remote.events = c.events; }
+  if (Array.isArray(c.events)) { remote.events = c.events; }
   if (Array.isArray(c.lessons) && c.lessons.length) {
     LESSONS = c.lessons.map(l => ({ id: l.id || ('l' + l._id), title: l.title, sub: l.sub || '', webm: l.webm || '', mp4: l.mp4 || '' }));
   }

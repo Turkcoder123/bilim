@@ -154,6 +154,13 @@ async function boot() {
   let first = VIEW_TITLES[guarded] ? guarded : (isLoggedIn() ? 'home' : 'welcome');
   const attLink = hv0.view === 'attendance' && hv0.code;
   const loginCodeLink = !!hv0.code && hv0.view === 'login';
+  /* Girişsiz ulanyjy üçin başlangyç URL hem hemişe #welcome bolsun.
+     Diňe giriş/access-code akymy #login sahypasyny açyp biler. */
+  if (!isLoggedIn() && !loginCodeLink) {
+    first = 'welcome';
+    pendingView = '';
+    if (location.hash !== '#welcome') history.replaceState(null, '', '#welcome');
+  }
   if (attLink) pendingAttCode = hv0.code;
   if (attLink) { first = isLoggedIn() ? 'attendance' : 'welcome'; if (!isLoggedIn()) pendingView = 'attendance'; }
   else if (loginCodeLink && !isLoggedIn()) first = 'login';

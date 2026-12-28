@@ -58,8 +58,7 @@ from app.database_schema import SCHEMA                            # noqa: E402
 from app.database import Database                            # noqa: E402
 from app.database_migrations import run_migrations             # noqa: E402
 from app.database_bootstrap import ensure_compatibility_columns  # noqa: E402
-from app.content_seed import CONTENT_KINDS, CONTENT_SECTION, seed_content  # noqa: E402
-from app.security.svg import sanitize_svg_fragment             # noqa: E402
+from app.content_seed import seed_content                          # noqa: E402
 from app.services.content import (                                  # noqa: E402
     row_content, content_list, save_content, cleanup_content_refs,
     content_shared_with, content_can_edit, content_item_for_user,

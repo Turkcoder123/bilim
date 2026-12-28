@@ -132,6 +132,7 @@ def content_item_for_user(conn, item, user):
             own = item.get('_owner') or {}
             if own.get('id') and int(own['id']) == int(user['id']):
                 item['_canEdit'] = True
-            elif content_shared_with(conn, item.get('_id'), user['id']):
-                item['_canEdit'] = True
+            else:
+                share = content_shared_with(conn, item.get('_id'), user['id'])
+                item['_canEdit'] = bool(share and int(share['can_edit']))
     return item

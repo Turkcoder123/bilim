@@ -490,7 +490,7 @@ function rescueViewport() {
     frame.className = 'rescue-frame';
     frame.setAttribute('title', 'BILIM');
     frame.setAttribute('allow', 'geolocation; microphone; camera');
-    frame.setAttribute('src', location.pathname + '?' + params.toString() + (location.hash || ''));
+    frame.setAttribute('src', location.pathname + '?' + params.toString() + '');
     const fit = () => {
       const w = document.documentElement.clientWidth || window.innerWidth || vw;
       const h = window.innerHeight || document.documentElement.clientHeight || 600;

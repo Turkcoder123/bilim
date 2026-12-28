@@ -137,6 +137,8 @@ class XpTest(unittest.TestCase):
         time.sleep(1.2)
         status, data = self.complete(token, {'kind': 'video', 'id': 'l1', 'watched': 99, 'sid': sid})
         self.assertEqual(status, 400, data)
+        status, data = self.complete(token, {'kind': 'video', 'id': 'l1', 'watched': 0, 'sid': sid})
+        self.assertEqual(status, 400, data)
         status, data = self.complete(token, {'kind': 'video', 'id': 'l1', 'watched': 1, 'sid': sid})
         self.assertEqual(status, 200, data)
         self.assertEqual(data['awarded'], 25)

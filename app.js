@@ -153,17 +153,30 @@ async function boot() {
         : startView === 'event' ? 'events'
           : startView === 'exam' ? 'exams' : startView;
   /* Giriş sayfası dosya adıyla belirlenir; hash yönlendirmesi kullanılmaz. */
+  const routeParams = new URLSearchParams(location.search);
+  if (isLoginPage && routeParams.get('next') === 'attendance' && routeParams.get('attcode')) {
+    pendingView = 'attendance';
+    pendingAttCode = routeParams.get('attcode').toUpperCase();
+  }
   const attLink = hv0.view === 'attendance' && hv0.code;
   const loginCodeLink = !!hv0.code && hv0.view === 'login';
   if (!isLoggedIn() && !isWelcomePage && !isLoginPage && !attLink && !loginCodeLink) {
     location.replace('welcome.html'); return;
   }
   if (isLoggedIn() && (isWelcomePage || isLoginPage)) {
-    location.replace('home.html'); return;
+    const next = routeParams.get('next');
+    const code = routeParams.get('attcode');
+    location.replace(next === 'attendance' && code
+      ? 'attendance.html?code=' + encodeURIComponent(code)
+      : 'home.html');
+    return;
   }
   let first = isWelcomePage ? 'welcome' : isLoginPage ? 'login' :
     (VIEW_TITLES[guarded] ? guarded : (isLoggedIn() ? 'home' : 'welcome'));
-  if (attLink) pendingAttCode = hv0.code;
+  if (attLink) {
+    pendingAttCode = hv0.code;
+    history.replaceState(null, '', 'welcome.html?next=attendance&attcode=' + encodeURIComponent(hv0.code));
+  }
   if (attLink) { first = isLoggedIn() ? 'attendance' : 'welcome'; if (!isLoggedIn()) pendingView = 'attendance'; }
   else if (loginCodeLink && !isLoggedIn()) first = 'login';
   else if (loginCodeLink && isLoggedIn()) first = 'home';

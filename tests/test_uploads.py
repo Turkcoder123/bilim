@@ -29,6 +29,13 @@ class UploadTest(unittest.TestCase):
     def tearDownClass(cls):
         cls.server.stop()
 
+    def _cleanup_upload(self, fname):
+        self.server.sql('DELETE FROM uploads WHERE fname = ?', (fname,))
+        try:
+            os.remove(os.path.join(self.server.upload_dir, fname))
+        except FileNotFoundError:
+            pass
+
     def upload(self, data_url=None, mime='image/png', name='a.png', token=None):
         body = {'name': name, 'type': mime}
         if data_url is not None:
@@ -53,6 +60,7 @@ class UploadTest(unittest.TestCase):
         status, result = self.upload(url)
         self.assertEqual(status, 200, result)
         fname = result['url'].split('/', 1)[1]
+        self.addCleanup(self._cleanup_upload, fname)
 
         status, _ = self.server.request('GET', '/uploads/' + fname)
         self.assertEqual(status, 401)
@@ -90,6 +98,7 @@ class UploadTest(unittest.TestCase):
         status, result = self.upload(url)
         self.assertEqual(status, 200, result)
         fname = result['url'].split('/', 1)[1]
+        self.addCleanup(self._cleanup_upload, fname)
         student, _ = self.server.login('exam-media-student@example.com')
         cookie = {'Cookie': 'bilim_media_token=' + student}
 

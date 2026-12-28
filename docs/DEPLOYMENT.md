@@ -244,7 +244,10 @@ deploy**. Iş tertibi:
    Şowsuz bolsa job gyzyl bolýar we `journalctl -u bilim -n 30` çap edilýär.
 
 **Üýtgemeýän zatlar (rsync-den geçmeýär):** `bilim.db*`, `uploads/`, `*.local.json`, `.env`,
-`*.log`, `*.bak`, `__pycache__/`, `.git/`, `skills-lock.json`.
+`*.log`, `*.bak`, `__pycache__/`, `skills-lock.json`.
+
+`.git/` hem göçürilýär: şeýlelikde `/root/bilim`-de `git log`/`git status` işleýän kody dogry
+görkezýär (`git rev-parse HEAD` = işleýän commit).
 
 Bir wagtda diňe bir deploy işleýär (`concurrency: deploy-production`). El bilen işletmek:
 Actions → **Deploy** → *Run workflow* (ýa-da lokalda `bash deploy/push.sh`).

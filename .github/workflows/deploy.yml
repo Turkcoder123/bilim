@@ -99,7 +99,7 @@ jobs:
           ssh_cmd="ssh -i $HOME/.ssh/id_deploy -p ${SSH_PORT:-22} -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts -o BatchMode=yes"
           rsync -az --delete \
             -e "$ssh_cmd" \
-            --exclude '.git/' --exclude '.agents/' --exclude '.env' \
+            --exclude '.agents/' --exclude '.env' \
             --exclude '__pycache__/' --exclude '*.pyc' \
             --exclude 'bilim.db*' --exclude '*.bak' --exclude '*.log' \
             --exclude 'uploads/' --exclude '*.local.json' \

@@ -16,6 +16,7 @@ serwer tarapyndan barlanýar:
 
 Her hadysa `event_id` boýunça bir gezek ýazylýar (ýene ibermek XP goşmaýar).
 """
+import datetime
 import json
 import secrets
 import time
@@ -53,6 +54,20 @@ def _content_data(row):
         return {}
 
 
+def _course_timestamp(value, end_of_day=False):
+    """Parse an ISO course date/time into epoch milliseconds; naive times use server local time."""
+    raw = str(value or '').strip()
+    if not raw:
+        return None
+    try:
+        parsed = datetime.datetime.fromisoformat(raw)
+    except (TypeError, ValueError):
+        return None
+    if len(raw) == 10 and end_of_day:
+        parsed = parsed.replace(hour=23, minute=59, second=59, microsecond=999999)
+    return int(parsed.timestamp() * 1000)
+
+
 def _course_info(conn, needle):
     row = _content_row(conn, 'course', needle)
     if not row:
@@ -62,7 +77,24 @@ def _course_info(conn, needle):
         modules = max(1, min(50, int(data.get('modules') or 0) or 1))
     except (TypeError, ValueError):
         modules = 1
-    return {'key': str(data.get('id') or row['key'] or row['id']), 'modules': modules}
+    start_value = data.get('startAt') or data.get('startDate')
+    end_value = data.get('endAt') or data.get('endDate')
+    return {
+        'key': str(data.get('id') or row['key'] or row['id']),
+        'modules': modules,
+        'start_ms': _course_timestamp(start_value),
+        'end_ms': _course_timestamp(end_value, end_of_day=True),
+    }
+
+
+def _course_schedule_error(info, now=None):
+    """Return a client-safe error when a course is not currently in its active window."""
+    now = now_ms() if now is None else int(now)
+    if info.get('start_ms') is not None and now < info['start_ms']:
+        return 'Kurs entek başlamady'
+    if info.get('end_ms') is not None and now > info['end_ms']:
+        return 'Kursyň möhleti gutardy'
+    return ''
 
 
 def _create_session(conn, user_id, kind, ref, payload=None):
@@ -150,6 +182,9 @@ def start(conn, user_id, body):
         info = _course_info(conn, ref)
         if not info:
             return 404, {'error': 'kurs tapylmady'}
+        schedule_error = _course_schedule_error(info)
+        if schedule_error:
+            return 403, {'error': schedule_error}
         ref = info['key']
     elif kind == 'lesson':
         row = _content_row(conn, 'lesson', ref)
@@ -197,6 +232,9 @@ def complete(conn, user, body):
         info = _course_info(conn, body.get('id'))
         if not info:
             return 404, {'error': 'kurs tapylmady'}
+        schedule_error = _course_schedule_error(info)
+        if schedule_error:
+            return 403, {'error': schedule_error}
         if index >= info['modules']:
             return 400, {'error': 'bu kursda beýle modul ýok'}
         enrolled = conn.execute(

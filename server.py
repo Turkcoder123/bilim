@@ -1140,7 +1140,7 @@ class Handler(auth_api.AuthAPI, uploads_api.UploadAPI, courses_api.CourseAPI,
         rel = str(rel or '').lstrip('/')
         if not rel or rel == '.':
             return True
-        if rel in cls.STATIC_ROOT_FILES or re.match(r'^(index[1-9]|dizayn|home|teacher|courses|course|library|book|exams|exam|attendance|videos|ai|chats|room|notifications|map|games|events|event|search)\.html$', rel):
+        if rel in cls.STATIC_ROOT_FILES or rel in {'home.html', 'teacher.html', 'courses.html', 'course.html', 'library.html', 'book.html', 'exams.html', 'exam.html', 'attendance.html', 'videos.html', 'ai.html', 'chats.html', 'room.html', 'notifications.html', 'map.html', 'games.html', 'events.html', 'event.html', 'search.html'} or re.match(r'^(index[1-9]|dizayn)\.html
             return True
         low = rel.lower()
         if low.startswith('.') or '..' in rel.split('/'):
@@ -1154,7 +1154,7 @@ class Handler(auth_api.AuthAPI, uploads_api.UploadAPI, courses_api.CourseAPI,
         return False
 
     def translate_path(self, path):
-        # Görünüm URL'leri ayrı .html adresleridir; ortak uygulama kabuğu index.html'den sunulur.
+        # Her görünüm kendi .html adresini kullanır; içerik ortak index kabuğundan sunulur.
         requested = urlparse(path).path.rsplit('/', 1)[-1].lower()
         virtual_pages = {
             'home.html', 'teacher.html', 'courses.html', 'course.html', 'library.html',
@@ -1840,7 +1840,7 @@ if __name__ == '__main__':
         return False
 
     def translate_path(self, path):
-        # Görünüm URL'leri ayrı .html adresleridir; ortak uygulama kabuğu index.html'den sunulur.
+        # Her görünüm kendi .html adresini kullanır; içerik ortak index kabuğundan sunulur.
         requested = urlparse(path).path.rsplit('/', 1)[-1].lower()
         virtual_pages = {
             'home.html', 'teacher.html', 'courses.html', 'course.html', 'library.html',

@@ -1288,10 +1288,32 @@ class Handler(auth_api.AuthAPI, uploads_api.UploadAPI, courses_api.CourseAPI,
             )
             if not allowed:
                 marker = 'uploads/' + fname
-                allowed = bool(conn.execute(
-                    'SELECT 1 FROM content WHERE instr(data, ?) > 0 LIMIT 1',
+                references = conn.execute(
+                    'SELECT id, kind, key, owner_id FROM content WHERE instr(data, ?) > 0',
                     (marker,),
-                ).fetchone())
+                ).fetchall()
+                for content_ref in references:
+                    if content_ref['kind'] != 'exam':
+                        allowed = True
+                        break
+                    if user.get('role') in ('owner', 'admin'):
+                        allowed = True
+                        break
+                    if user.get('role') == 'student':
+                        allowed = bool(conn.execute(
+                            "SELECT 1 FROM exam_attempts WHERE user_id = ? AND exam_key IN (?, ?) "
+                            "AND status IN ('open', 'done') LIMIT 1",
+                            (user['id'], str(content_ref['key'] or ''), str(content_ref['id'])),
+                        ).fetchone())
+                    else:
+                        shared = content_shared_with(conn, content_ref['id'], user['id'])
+                        allowed = (
+                            (content_ref['owner_id'] is not None
+                             and int(content_ref['owner_id']) == int(user['id']))
+                            or bool(shared)
+                        )
+                    if allowed:
+                        break
             if not allowed:
                 return self.send_error(404, 'Not Found')
 

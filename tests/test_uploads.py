@@ -29,6 +29,13 @@ class UploadTest(unittest.TestCase):
     def tearDownClass(cls):
         cls.server.stop()
 
+    def _cleanup_upload(self, fname):
+        self.server.sql('DELETE FROM uploads WHERE fname = ?', (fname,))
+        try:
+            os.remove(os.path.join(self.server.upload_dir, fname))
+        except FileNotFoundError:
+            pass
+
     def upload(self, data_url=None, mime='image/png', name='a.png', token=None):
         body = {'name': name, 'type': mime}
         if data_url is not None:
@@ -53,6 +60,7 @@ class UploadTest(unittest.TestCase):
         status, result = self.upload(url)
         self.assertEqual(status, 200, result)
         fname = result['url'].split('/', 1)[1]
+        self.addCleanup(self._cleanup_upload, fname)
 
         status, _ = self.server.request('GET', '/uploads/' + fname)
         self.assertEqual(status, 401)
@@ -82,6 +90,35 @@ class UploadTest(unittest.TestCase):
              json.dumps({'cover': 'uploads/' + fname}), 0, 1, 1),
         )
         status, body = self.server.request('GET', '/uploads/' + fname, headers=other_cookie)
+        self.assertEqual(status, 200)
+        self.assertEqual(body, PNG_1PX)
+
+    def test_exam_media_requires_an_exam_attempt_for_students(self):
+        url = 'data:image/png;base64,' + base64.b64encode(PNG_1PX).decode()
+        status, result = self.upload(url)
+        self.assertEqual(status, 200, result)
+        fname = result['url'].split('/', 1)[1]
+        self.addCleanup(self._cleanup_upload, fname)
+        student, _ = self.server.login('exam-media-student@example.com')
+        cookie = {'Cookie': 'bilim_media_token=' + student}
+
+        exam_data = {'id': 'restricted-exam-media', 'title': 'Restricted exam',
+                     'questions': [{'q': 'Question', 'image': 'uploads/' + fname}]}
+        self.server.sql(
+            'INSERT INTO content(kind, key, title, data, sort, created, updated) '
+            'VALUES (?, ?, ?, ?, ?, ?, ?)',
+            ('exam', 'restricted-exam-media', 'Restricted exam',
+             json.dumps(exam_data), 0, 1, 1),
+        )
+        status, _ = self.server.request('GET', '/uploads/' + fname, headers=cookie)
+        self.assertEqual(status, 404)
+
+        self.server.sql(
+            'INSERT INTO exam_attempts(user_id, exam_key, started, ends, status) '
+            'VALUES ((SELECT id FROM users WHERE email = ?), ?, ?, ?, ?)',
+            ('exam-media-student@example.com', 'restricted-exam-media', 1, 9999999999999, 'open'),
+        )
+        status, body = self.server.request('GET', '/uploads/' + fname, headers=cookie)
         self.assertEqual(status, 200)
         self.assertEqual(body, PNG_1PX)
 

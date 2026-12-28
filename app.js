@@ -199,6 +199,18 @@ const isStaff = () => {
   const u = currentUser();
   return !!u && (u.role === 'teacher' || u.role === 'admin' || u.role === 'owner');
 };
+const isStudent = () => { const u = currentUser(); return !!u && u.role === 'student'; };
+const STUDENT_ONLY_VIEWS = ['courses', 'course', 'exams', 'exam', 'games', 'videos'];
+
+function syncRoleNavigation() {
+  const staff = isStaff();
+  navItems.forEach(a => {
+    if (STUDENT_ONLY_VIEWS.includes(a.dataset.view)) a.hidden = staff;
+    if (a.dataset.view === 'teacher') a.hidden = !staff;
+  });
+  const gamesView = $('#view-games');
+  if (gamesView) gamesView.hidden = staff;
+}
 const isManager = () => {
   const u = currentUser();
   return !!u && (u.role === 'admin' || u.role === 'owner');
@@ -429,11 +441,16 @@ function showView(name, fromHash) {
     toast('Bu bölüm mugallymlar we ýönetim üçin');
     name = 'home';
     redirected = true;
+  } else if (isStaff() && STUDENT_ONLY_VIEWS.includes(name)) {
+    toast('Bu bölüm diňe okuwçylar üçin');
+    name = 'teacher';
+    redirected = true;
   }
   closeModal();
   if (name !== 'room') closeRoom();
   if (name !== 'videos' && playerOpen) closeLesson();
   views.forEach(v => v.classList.toggle('active', v.id === 'view-' + name));
+  syncRoleNavigation();
   navItems.forEach(a => {
     const active = a.dataset.view === name;
     a.classList.toggle('active', active);
@@ -633,7 +650,7 @@ const MOBI_SHEET = [
 function openMobileMenu() {
   const staff = isStaff();
   const activeView = (views.find(v => v.classList.contains('active')) || { id: 'view-home' }).id.replace('view-', '');
-  const items = MOBI_SHEET.filter(it => !it[2] || staff);
+  const items = MOBI_SHEET.filter(it => (!it[2] || staff) && (staff || !STUDENT_ONLY_VIEWS.includes(it[0])));
   const html = `
     <label class="search sheet-search">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16.2 16.2 4.3 4.3"/></svg>
@@ -1125,6 +1142,9 @@ if (loginForm) {
     let made = false; /* täze hasap döredildimi? */
 
     if (apiState.mode === 'server') {
+      const submitBtn = loginForm.querySelector('[type="submit"]');
+      const submitLabel = submitBtn ? submitBtn.textContent : '';
+      if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Giriş edilýär…'; }
       try {
         const res = await api('/api/auth', {
           method: 'POST', body: { identifier: ident, password: pass, role: pickedRole, accessCode }
@@ -1159,6 +1179,8 @@ if (loginForm) {
           toast('Serwere baglanyp bolmady');
         }
         return;
+      } finally {
+        if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = submitLabel; }
       }
       if (typeof loginForm.reset === 'function') loginForm.reset();
       LOGIN_FIELDS.forEach(f => setLoginError(f, ''));
@@ -1623,7 +1645,8 @@ function renderCourses() {
         </div>
         <div class="course-body">
           <h3>${esc(c.title)} <span>${esc(c.sub)}</span></h3>
-          <p class="level">${esc(c.catName || 'Mugallym kursy')} · ${esc(c.level)}${c.byName ? ' · Mugallym: ' + esc(c.byName) : ''}</p>
+          <p class="level">${esc(c.catName || 'Mugallym kursy')} · ${esc(c.level)}${c.byName ? ' · Döreden: ' + esc(c.byName) : ''}</p>
+          ${c.startDate || c.endDate ? `<p class="course-dates">${c.startDate ? 'Başlangyç: ' + esc(c.startDate) : ''}${c.durationMonths ? ' · ' + c.durationMonths + ' aý' : ''}${c.endDate ? ' · Bitiş: ' + esc(c.endDate) : ''}</p>` : ''}
           ${enr ? `<p class="enrolled-note">${esc(enr.teacher)} · ${esc(enr.cls)}</p>` : ''}
           <p class="modules">
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>
@@ -1697,6 +1720,9 @@ function openCourse(id) {
           <div><dt>Dereje</dt><dd>${esc(c.level)}</dd></div>
           ${c.band ? `<div><dt>Basgançak</dt><dd>${esc(c.band)}</dd></div>` : ''}
           <div><dt>Modul</dt><dd>${c.modules}</dd></div>
+          ${c.startDate ? `<div><dt>Başlangyç</dt><dd>${esc(c.startDate)}</dd></div>` : ''}
+          ${c.durationMonths ? `<div><dt>Dowamlylyk</dt><dd>${c.durationMonths} aý</dd></div>` : ''}
+          ${c.endDate ? `<div><dt>Bitiş</dt><dd>${esc(c.endDate)}</dd></div>` : ''}
           ${teachers.length ? `<div><dt>Mugallymlar</dt><dd>${esc(teachers.join(', '))}</dd></div>` : ''}
         </dl>
         ${isStaff()
@@ -4056,6 +4082,22 @@ function renderTeacher() {
   const email = sessionEmail();
   const mine = mineCourses();
   const myEvents = mineEvents();
+  const teacherSelect = $('#c-teacher');
+  if (teacherSelect && apiState.mode === 'server') {
+    api('/api/courses/teachers').then(res => {
+      const teachers = res.teachers || [];
+      const current = teacherSelect.value;
+      teacherSelect.innerHTML = teachers.length
+        ? teachers.map(t => `<option value="${t.id}">${esc(t.name)} · ${esc(t.email)}</option>`).join('')
+        : '<option value="">Mugallym tapylmady</option>';
+      if (current && teachers.some(t => String(t.id) === current)) teacherSelect.value = current;
+    }).catch(() => { teacherSelect.innerHTML = '<option value="">Mugallymlar ýüklenmedi</option>'; });
+  } else if (teacherSelect) {
+    const u = currentUser();
+    teacherSelect.innerHTML = u && u.role === 'teacher'
+      ? `<option value="${u.id || ''}">${esc(u.name)}</option>`
+      : '<option value="">Serwer režimi gerek</option>';
+  }
 
   teacherCoursesBox.innerHTML = mine.length
     ? mine.map(c => `
@@ -4894,9 +4936,15 @@ if (tCourseForm) {
 
     const user = currentUser();
     const level = $('#c-level').value;
+    const startDate = $('#c-start-date').value;
+    const durationMonths = Math.round(Number($('#c-duration-months').value));
+    const teacherId = Number($('#c-teacher').value || (user && user.id) || 0);
+    if (!startDate || !Number.isFinite(durationMonths) || durationMonths < 1 || durationMonths > 36) {
+      toast('Başlangyç senesini we 1–36 aý dowamlylygy saýlaň'); return;
+    }
     if (apiState.mode === 'server') {
       try {
-        const res = await api('/api/courses', { method: 'POST', body: { title, code: codeOf(title), level, modules } });
+        const res = await api('/api/courses', { method: 'POST', body: { title, code: codeOf(title), level, modules, startDate, durationMonths, teacherId } });
         remote.courses = remote.courses.concat([res.course]);
       } catch (err) {
         toast(err.message || 'Kurs goşulmady');
@@ -4913,7 +4961,9 @@ if (tCourseForm) {
         modules,
         fig: 'book',
         by: sessionEmail(),
-        byName: user ? user.name : 'Mugallym'
+        byName: user ? user.name : 'Mugallym',
+        teachers: user ? [user.name] : [],
+        startDate, durationMonths
       });
       writeJSON(K_COURSES, list);
     }
@@ -6276,6 +6326,7 @@ if (notifTabs) notifTabs.addEventListener('click', e => {
 
 function renderAll() {
   renderUser();
+  syncRoleNavigation();
   renderHome();
   renderMyCourses();
   renderCourses();

@@ -435,7 +435,7 @@ function revealInView(name) {
   });
 }
 
-function showView(name, fromHash) {
+function showView(name, fromLocation) {
   /* Nädogry / boş ekran ady — hiç hili geçiş etme (öň welcome/home-a zyňýardy) */
   if (!VIEW_TITLES[name]) return;
   let redirected = false;
@@ -467,7 +467,7 @@ function showView(name, fromHash) {
   document.documentElement.classList.toggle('is-auth', name === 'login' || name === 'welcome');
   document.documentElement.classList.toggle('is-room', name === 'room');
   document.documentElement.classList.toggle('is-tabview', TAB_VIEWS.includes(name));
-  $$('.mobi-tab').forEach(a => {
+  $('.mobi-tab').forEach(a => {
     const active = a.dataset.view === name;
     a.classList.toggle('active', active);
     if (active) a.setAttribute('aria-current', 'page');
@@ -476,7 +476,12 @@ function showView(name, fromHash) {
   const mobiTitleEl = $('#mobi-title');
   if (mobiTitleEl) mobiTitleEl.textContent = name === 'home' ? 'BILIM' : VIEW_TITLES[name];
   document.title = VIEW_TITLES[name] + ' — BILIM Education Center';
-  if (!fromHash || redirected) history.replaceState(null, '', '#' + name);
+  const pageFile = PAGE_FILES[name] || 'index.html';
+  const nextUrl = pageFile + (location.search || '');
+  if (location.pathname.split('/').pop() !== pageFile) {
+    if (fromLocation || redirected) history.replaceState(null, '', nextUrl);
+    else history.pushState({ view: name }, '', nextUrl);
+  }
   runSweep();
   revealInView(name);
   if (name === 'chats' && apiState.mode === 'server') {
@@ -523,46 +528,33 @@ document.addEventListener('keydown', e => {
   closeModal();
 });
 
-/* Dizaýn varyantlary: #home1 … #home9 -> index1.html … index9.html; #dizayn -> galereýa */
-function designTarget(hash) {
-  const h = String(hash || '').replace('#', '');
-  if (/^home[1-9]$/.test(h)) return 'index' + h.slice(4) + '.html';
-  if (h === 'dizayn') return 'dizayn.html';
-  return '';
-}
-function goDesign(hash) {
-  const target = designTarget(hash);
-  if (!target) return false;
-  if (typeof location.replace === 'function') location.replace(target);
-  else location.href = target;
-  return true;
-}
-
-/* '#panel' → Dolandyryş paneli (köne '#teacher' hem işleýär) */
-const HASH_ALIAS = { panel: 'teacher', att: 'attendance' };
+/* Dosya tabanlı yönlendirme: URL'de hash kullanılmaz. */
+const PAGE_FILES = {
+  login: 'login.html', welcome: 'welcome.html', home: 'home.html',
+  teacher: 'teacher.html', courses: 'courses.html', course: 'course.html',
+  library: 'library.html', book: 'book.html', exams: 'exams.html',
+  exam: 'exam.html', attendance: 'attendance.html', videos: 'videos.html',
+  ai: 'ai.html', chats: 'chats.html', room: 'room.html',
+  notifications: 'notifications.html', map: 'map.html', games: 'games.html',
+  events: 'events.html', event: 'event.html', search: 'search.html'
+};
+const FILE_VIEWS = Object.fromEntries(Object.entries(PAGE_FILES).map(([view, file]) => [file, view]));
 let pendingAttCode = '';
-function hashViewAndCode() {
-  const raw = String(location.hash || '').replace(/^#/, '');
-  const parts = raw.split('?');
-  const view = HASH_ALIAS[parts[0]] || parts[0];
-  const query = parts[1] || '';
-  const m = query.match(/(?:^|&)code=([^&]+)/i);
-  return { view: view, code: m ? decodeURIComponent(m[1]).toUpperCase() : '' };
+function pageViewAndCode() {
+  const file = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
+  const view = FILE_VIEWS[file] || (file === 'index.html' ? 'home' : '');
+  const code = new URLSearchParams(location.search).get('code') || '';
+  return { view, code: String(code).toUpperCase() };
 }
-window.addEventListener('hashchange', () => {
-  if (goDesign(location.hash)) return;
-  const hv = hashViewAndCode();
-  /* #att?code=XXXXXX — ýoklama QR/salgysy (synpda okalýar) */
-  if (hv.view === 'attendance' && hv.code) {
-    pendingAttCode = hv.code;
-    showView('attendance');
+window.addEventListener('popstate', () => {
+  const route = pageViewAndCode();
+  if (route.view && VIEW_TITLES[route.view]) showView(route.view, true);
+  if (route.code && route.view === 'attendance') {
+    pendingAttCode = route.code;
     if (typeof renderAttLive === 'function') renderAttLive();
-    return;
   }
-  /* Access code salgysy (#login?code=…) — eýýäm giren ulanyjy giriş ekranyna zyňylmaýar */
-  if (hv.code && hv.view === 'login' && isLoggedIn()) { showView('home'); return; }
-  if (VIEW_TITLES[hv.view]) showView(hv.view, true);
-  if (hv.code && !isLoggedIn()) { showView('login'); if (typeof applyScannedCode === 'function') applyScannedCode(hv.code); }
+  if (route.code && route.view === 'login' && !isLoggedIn() &&
+      typeof applyScannedCode === 'function') applyScannedCode(route.code);
 });
 
 /* ------------------------------------------------------------

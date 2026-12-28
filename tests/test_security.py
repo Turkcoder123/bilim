@@ -66,6 +66,41 @@ class SecurityTest(unittest.TestCase):
             status = exc.code
         self.assertEqual(status, 400)
 
+    def test_malformed_content_length_is_rejected(self):
+        import socket
+        sock = socket.create_connection(('127.0.0.1', self.server.port), timeout=5)
+        try:
+            request = (
+                'POST /api/auth HTTP/1.1\r\n'
+                'Host: 127.0.0.1:%d\r\n'
+                'Content-Type: application/json\r\n'
+                'Content-Length: nope\r\n'
+                'Connection: close\r\n\r\n'
+            ) % self.server.port
+            sock.sendall(request.encode('ascii'))
+            response = sock.recv(4096).decode('latin-1', 'replace')
+        finally:
+            sock.close()
+        self.assertIn(' 400 ', response.split('\r\n', 1)[0])
+
+    def test_transfer_encoding_is_rejected(self):
+        import socket
+        sock = socket.create_connection(('127.0.0.1', self.server.port), timeout=5)
+        try:
+            request = (
+                'POST /api/auth HTTP/1.1\r\n'
+                'Host: 127.0.0.1:%d\r\n'
+                'Content-Type: application/json\r\n'
+                'Transfer-Encoding: chunked\r\n'
+                'Content-Length: 0\r\n'
+                'Connection: close\r\n\r\n'
+            ) % self.server.port
+            sock.sendall(request.encode('ascii'))
+            response = sock.recv(4096).decode('latin-1', 'replace')
+        finally:
+            sock.close()
+        self.assertIn(' 400 ', response.split('\r\n', 1)[0])
+
     def test_unknown_api_route_is_404(self):
         status, data = self.server.request('GET', '/api/nope')
         self.assertEqual(status, 404)

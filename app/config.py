@@ -66,7 +66,8 @@ XP_GAME_MIN_SEC = _int('BILIM_XP_GAME_MIN_SEC', 10, 0, 3600)
 # WebSocket: bir gezeklik bilet (ticket)
 WS_TICKET_TTL_SEC = _int('BILIM_WS_TICKET_TTL_SEC', 30, 5, 300)
 # Köne usul: token-y WS URL-inde kabul etmek (diňe gabatlyk üçin; 0 = diňe bilet)
-WS_ALLOW_TOKEN = _bool('BILIM_WS_ALLOW_TOKEN', True)
+# URL query token auth leaks credentials through logs/history; use one-time tickets.
+WS_ALLOW_TOKEN = _bool('BILIM_WS_ALLOW_TOKEN', False)
 
 # Çäkler
 MAX_BODY_BYTES = _int('BILIM_MAX_BODY_KB', 8000, 64, 65536) * 1024

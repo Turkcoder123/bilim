@@ -84,18 +84,55 @@ class ProgressTest(unittest.TestCase):
         self.assertEqual(r['awarded'], 0)
         self.assertEqual(self.server.ok('GET', '/api/me', token=token)['data']['xp'], 5 + 30)
 
-    def test_memory_requires_a_valid_move_count(self):
+    def test_memory_requires_server_generated_matching_pairs(self):
         token, _ = self.login('memory-proof@example.com')
-        sid = self.server.ok('POST', '/api/progress/start', {'kind': 'memory'}, token=token)['sid']
-        status, data = self.server.request('POST', '/api/progress/complete',
-                                           {'kind': 'memory', 'sid': sid}, token=token)
+        started = self.server.ok('POST', '/api/progress/start', {'kind': 'memory'}, token=token)
+        sid = started['sid']
+        cards = started.get('challenge', {}).get('cards')
+        self.assertEqual(len(cards), 8)
+        self.assertTrue(all(set(card) == {'id', 'key'} for card in cards))
+        self.assertEqual({key: [c['key'] for c in cards].count(key)
+                          for key in ('star', 'bolt', 'leaf', 'globe')},
+                         {'star': 2, 'bolt': 2, 'leaf': 2, 'globe': 2})
+        self.server.sql('UPDATE progress_sessions SET started = started - 20000 WHERE sid = ?', (sid,))
+
+        status, data = self.server.request(
+            'POST', '/api/progress/complete', {'kind': 'memory', 'sid': sid, 'moves': 4}, token=token)
         self.assertEqual(status, 400, data)
-        status, data = self.server.request('POST', '/api/progress/complete',
-                                           {'kind': 'memory', 'sid': sid, 'moves': 2}, token=token)
+
+        by_key = {}
+        for card in cards:
+            by_key.setdefault(card['key'], []).append(card['id'])
+        valid_flips = [card_id for pair in by_key.values() for card_id in pair]
+        invalid_flips = valid_flips[:]
+        invalid_flips[1] = invalid_flips[0]
+        status, data = self.server.request(
+            'POST', '/api/progress/complete',
+            {'kind': 'memory', 'sid': sid, 'flips': invalid_flips}, token=token)
         self.assertEqual(status, 400, data)
-        result = self.server.ok('POST', '/api/progress/complete',
-                                {'kind': 'memory', 'sid': sid, 'moves': 4}, token=token)
+
+        result = self.server.ok(
+            'POST', '/api/progress/complete',
+            {'kind': 'memory', 'sid': sid, 'flips': valid_flips, 'moves': 999}, token=token)
         self.assertEqual(result['awarded'], 30)
+
+    def test_memory_rejects_a_non_matching_or_reused_card_sequence(self):
+        token, _ = self.login('memory-invalid@example.com')
+        started = self.server.ok('POST', '/api/progress/start', {'kind': 'memory'}, token=token)
+        sid = started['sid']
+        cards = started['challenge']['cards']
+        self.server.sql('UPDATE progress_sessions SET started = started - 20000 WHERE sid = ?', (sid,))
+        first_pair = {}
+        for card in cards:
+            first_pair.setdefault(card['key'], []).append(card['id'])
+        pairs = list(first_pair.values())
+        flips = [pairs[0][0], pairs[1][0]]
+        for pair in pairs[2:]:
+            flips.extend(pair)
+        status, data = self.server.request(
+            'POST', '/api/progress/complete',
+            {'kind': 'memory', 'sid': sid, 'flips': flips}, token=token)
+        self.assertEqual(status, 400, data)
 
     def test_math_score_is_recomputed_from_server_challenge(self):
         token, _ = self.login('math-proof@example.com')

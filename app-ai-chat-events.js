@@ -317,9 +317,12 @@ function shuffle(list) {
   return a;
 }
 
-function newMemory() {
-  const deck = shuffle(MEM_KEYS.concat(MEM_KEYS)).map((key, i) => ({ id: i, key, open: false, matched: false }));
-  mem = { deck, first: null, lock: false, moves: 0, won: false };
+function newMemory(serverCards) {
+  const source = Array.isArray(serverCards) && serverCards.length === 8
+    ? serverCards : shuffle(MEM_KEYS.concat(MEM_KEYS)).map((key, i) => ({ id: i, key }));
+  const deck = source.slice().sort((a, b) => Number(a.id) - Number(b.id))
+    .map(card => ({ id: Number(card.id), key: card.key, open: false, matched: false }));
+  mem = { deck, first: null, lock: false, moves: 0, flips: [], won: false };
 }
 
 function renderMemory() {
@@ -339,10 +342,21 @@ function renderMemory() {
     <div class="form-foot"><button class="btn ghost sm" type="button" id="mem-restart">Täzeden oýna</button></div>`);
 }
 
-function openMemory() {
-  newMemory();
+async function openMemory() {
+  if (apiState.mode === 'server') {
+    xpSessions.memory = '';
+    const sid = await xpStart('memory');
+    const challenge = xpSessions.memoryChallenge;
+    if (!sid || !challenge || !Array.isArray(challenge.cards)) {
+      toast('Hafiza oýny serwerden ýüklenmedi. Täzeden synanyşyň.');
+      return;
+    }
+    xpSessions.memory = sid;
+    newMemory(challenge.cards);
+  } else {
+    newMemory();
+  }
   renderMemory();
-  if (apiState.mode === 'server') xpStart('memory').then(sid => { xpSessions.memory = sid; });
 }
 
 function memWin() {
@@ -354,7 +368,7 @@ function memWin() {
   });
   renderMemory();
   if (local) { toast('Hafiza oýny utdum · +' + XP.memory + ' XP'); return; }
-  xpComplete({ kind: 'memory', moves: mem.moves, sid: xpSessions.memory }).then(res => {
+  xpComplete({ kind: 'memory', flips: mem.flips.slice(), sid: xpSessions.memory }).then(res => {
     xpSessions.memory = '';
     if (res && res.awarded) toast('Hafiza oýny utdum · +' + res.awarded + ' XP');
     else if (res && res.error) toast('Hafiza oýny utdum · ' + res.error);
@@ -368,6 +382,7 @@ function memClick(id) {
   if (!card || card.open || card.matched) return;
 
   card.open = true;
+  mem.flips.push(id);
 
   if (mem.first == null) {
     mem.first = id;

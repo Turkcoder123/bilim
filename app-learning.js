@@ -1,3 +1,4 @@
+/* ---------- Kitabyň özeti (books.js maglumatlary + PDF) ---------- */
 const bookPage = $('#book-page');
 const bookTitleEl = $('#book-title');
 const bookAuthorEl = $('#book-author');
@@ -933,4 +934,3 @@ function renderAi() {
   aiMsgs.scrollTop = aiMsgs.scrollHeight;
 }
 
-/* Portal maglumatlary: AI şu maglumatlara daýanyp jogap berýär */

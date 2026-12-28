@@ -1140,7 +1140,7 @@ class Handler(auth_api.AuthAPI, uploads_api.UploadAPI, courses_api.CourseAPI,
         rel = str(rel or '').lstrip('/')
         if not rel or rel == '.':
             return True
-        if rel in cls.STATIC_ROOT_FILES or re.match(r'^(index[1-9]|dizayn|home|teacher|courses|course|library|book|exams|exam|attendance|videos|ai|chats|room|notifications|map|games|events|event|search)\.html
+        if rel in cls.STATIC_ROOT_FILES or re.match(r'^(index[1-9]|dizayn|home|teacher|courses|course|library|book|exams|exam|attendance|videos|ai|chats|room|notifications|map|games|events|event|search)\.html$', rel):
             return True
         low = rel.lower()
         if low.startswith('.') or '..' in rel.split('/'):

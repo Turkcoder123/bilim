@@ -1065,9 +1065,10 @@ function pickedLoginRole() {
 /* Access code diňe täze mugallym/ýönetim hasaby döredilende gerek; bar bolan hasap girişinde meýletin. */
 function syncAccessField() {
   if (!loginForm) return;
-  const need = pickedLoginRole() !== 'student';
-  if (loginAccessField) loginAccessField.hidden = !(need || accessRevealed);
-  if (loginAccessToggle) loginAccessToggle.hidden = need || accessRevealed;
+  // Kod meýdany girişde öňünden görkezilmeýär; täze staff hasaby üçin
+  // serwer kody talap etse meýdança ýalňyşlyk arkaly açylýar.
+  if (loginAccessField) loginAccessField.hidden = !accessRevealed;
+  if (loginAccessToggle) loginAccessToggle.hidden = accessRevealed;
 }
 
 function setAccessCode(value) {

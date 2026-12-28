@@ -4,7 +4,8 @@
 const VERSION = 'bilim-v15';
 const SHELL = [
   '/', '/index.html', '/style.css', '/boot.js', '/app.js', '/app-core.js', '/app-courses.js', '/app-learning.js',
-  '/app-ai-chat-events.js', '/app-search-admin.js', '/app-content-attendance.js',
+  '/app-auth.js', '/app-dashboard.js', '/app-ai-chat-events.js', '/app-search-admin.js',
+  '/app-content.js', '/app-attendance.js',
   '/app-chat-tools.js', '/app-attendance-pwa.js', '/courses.js', '/books.js',
   '/manifest.webmanifest', '/qr.js',
   '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png',

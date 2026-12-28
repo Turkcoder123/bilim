@@ -3,6 +3,7 @@ import json
 import os
 import smtplib
 import ssl
+import threading
 from email.message import EmailMessage
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

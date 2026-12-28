@@ -55,6 +55,7 @@ from app.services.ai import (                                     # noqa: E402
     AI_SYSTEM, AI_DRAFT_SYSTEM, _ai_config,
 )
 from app.database_schema import SCHEMA                            # noqa: E402
+from app.database import Database                            # noqa: E402
 from app.security.permissions import (                            # noqa: E402
     PERM_CATALOG, PERM_IDS, ROLE_PERMS, _perm_lists, effective_perms,
     user_perms, has_perm, perm_payload, clean_perm_input,
@@ -230,54 +231,7 @@ consume_access_code = code_svc.consume_access_code
 new_access_code = code_svc.new_access_code
 
 
-class _DbHandle:
-    """`with db() as conn:` — iş gutaranda birikme ýapylýar (commit/rollback bilen).
-
-    Öň birikme hiç haçan ýapylmaýardy (diňe GC çaklaýardy) — demirgazyk
-    faýl deskriptorlary we WAL çäklendirmeleri birikip bilýärdi.
-
-    `db(immediate=True)` — deňeşdir-we-ýaz işleri üçin `BEGIN IMMEDIATE`:
-    bäsdeş soraglar arasynda «soňky ýazan ýeňýär» ýitgisiniň öňüni alýar.
-    """
-
-    def __init__(self, immediate=False, path=None):
-        self._path = path or DB_PATH
-        self._immediate = immediate
-        self.conn = None
-
-    def __enter__(self):
-        conn = sqlite3.connect(self._path, timeout=6)
-        conn.row_factory = sqlite3.Row
-        conn.execute('PRAGMA journal_mode=WAL')
-        conn.execute('PRAGMA foreign_keys=ON')
-        conn.execute('PRAGMA busy_timeout=6000')
-        if self._immediate:
-            conn.execute('BEGIN IMMEDIATE')
-        self.conn = conn
-        return conn
-
-    def __exit__(self, exc_type, exc, tb):
-        conn = self.conn
-        if conn is None:
-            return False
-        try:
-            if exc_type is None:
-                conn.commit()
-            else:
-                conn.rollback()
-        except Exception:
-            pass
-        finally:
-            try:
-                conn.close()
-            except Exception:
-                pass
-        return False
-
-
-def db(immediate=False):
-    return _DbHandle(immediate=immediate)
-
+db = Database(DB_PATH).connect
 
 def init_db():
     with db() as conn:

@@ -1390,7 +1390,7 @@ class Handler(auth_api.AuthAPI, uploads_api.UploadAPI, courses_api.CourseAPI,
 
     def _serve_upload(self, fname, head_only=False):
         """Serve a stored upload only to its owner or an authenticated content viewer."""
-        if not re.fullmatch(r'[0-9a-f]{20}\\.[a-z0-9]{1,8}', str(fname or '')):
+        if not re.fullmatch(r'[0-9a-f]{20}\.[a-z0-9]{1,8}', str(fname or '')):
             return self.send_error(404, 'Not Found')
         token = self._media_cookie_token()
         user = user_for_token(token) if token else None
@@ -1639,7 +1639,7 @@ class Handler(auth_api.AuthAPI, uploads_api.UploadAPI, courses_api.CourseAPI,
                             ws_tickets.revoke_for_user(conn, who['id'])
                 log_activity(who, 'auth.logout', 'user', (who or {}).get('email', ''),
                              {}, self._client_ip())
-                return self._send_json(200, {'ok': True})
+                return self._send_json(200, {'ok': True}, clear_media_cookie=True)
 
             if path == '/api/progress/start' and method == 'POST':
                 return self.api_progress_start()

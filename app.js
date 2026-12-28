@@ -1062,7 +1062,7 @@ function pickedLoginRole() {
   return r ? r.value : 'student';
 }
 
-/* Access code meýdançasy: Mugallym/Ýönetim saýlansa hökman, Okuwçyda islege görä */
+/* Access code diňe täze mugallym/ýönetim hasaby döredilende gerek; bar bolan hasap girişinde meýletin. */
 function syncAccessField() {
   if (!loginForm) return;
   const need = pickedLoginRole() !== 'student';
@@ -1179,7 +1179,7 @@ if (loginForm) {
       localStorage.setItem(K_SESSION, email);
       toast('Hoş geldiňiz, ' + users[email].name + ' · ' + roleName(users[email].role || 'student'));
     } else {
-      /* Ýerli (server ýok) demo: saýlanan rol bilen hasap döredilýär (access code barlanmaýar) */
+      /* Ýerli (server ýok) demo: diňe täze hasapda saýlanan rol ulanylýar. */
       users[email] = { name: titleOf(email), pass: hashPass(pass), role: pickedRole, created: Date.now(), code: localUserId(users, pickedRole) };
       writeJSON(K_USERS, users);
       localStorage.setItem(K_SESSION, email);

@@ -146,6 +146,14 @@ def content_rooms_of(conn):
     return out
 
 
+def _new_memory_challenge():
+    """Create a shuffled server-side memory deck with stable card IDs."""
+    keys = ('star', 'bolt', 'leaf', 'globe') * 2
+    cards = [{'id': index, 'key': key} for index, key in enumerate(keys)]
+    secrets.SystemRandom().shuffle(cards)
+    return cards
+
+
 def _new_math_challenge():
     """Create a server-authoritative 10-question math challenge."""
     questions = []
@@ -202,11 +210,17 @@ def start(conn, user_id, body):
             {key: value for key, value in question.items() if key != 'answer'}
             for question in challenge
         ]
+    elif kind == 'memory':
+        challenge = _new_memory_challenge()
+        payload = {'cards': challenge}
+        public_cards = [{'id': card['id'], 'key': card['key']} for card in challenge]
     sid, expires = _create_session(conn, user_id, kind, ref, payload=payload)
     conn.commit()
     response = {'ok': True, 'sid': sid, 'expires': expires, 'kind': kind, 'ref': ref}
-    if challenge is not None:
+    if kind == 'math':
         response['challenge'] = public_questions
+    elif kind == 'memory':
+        response['challenge'] = {'cards': public_cards}
     return 200, response
 
 
@@ -311,9 +325,41 @@ def complete(conn, user, body):
             return 400, {'error': 'oýun sessiýasy tapylmady — oýny täzeden açyň'}
         if _elapsed_sec(sess) < cfg.XP_GAME_MIN_SEC:
             return 429, {'error': 'oýun entek gutarmady'}
-        moves = valid.score_int(body.get('moves'), 4, MEMORY_MAX_MOVES)
-        if moves is None:
-            return 400, {'error': 'hereket sany nädogry'}
+        try:
+            challenge = json.loads(sess['payload'] or '{}')
+            cards = challenge.get('cards') if isinstance(challenge, dict) else None
+        except (TypeError, ValueError, json.JSONDecodeError):
+            cards = None
+        if not isinstance(cards, list) or len(cards) != 8:
+            return 400, {'error': 'hafiza synagy nädogry'}
+        card_keys = {}
+        for card in cards:
+            if not isinstance(card, dict):
+                return 400, {'error': 'hafiza synagy nädogry'}
+            card_id = valid.score_int(card.get('id'), 0, 7)
+            card_key = card.get('key')
+            if card_id is None or card_id in card_keys or card_key not in ('star', 'bolt', 'leaf', 'globe'):
+                return 400, {'error': 'hafiza synagy nädogry'}
+            card_keys[card_id] = card_key
+        if len(card_keys) != 8 or any(list(card_keys.values()).count(key) != 2
+                                      for key in ('star', 'bolt', 'leaf', 'globe')):
+            return 400, {'error': 'hafiza synagy nädogry'}
+        flips = body.get('flips')
+        if not isinstance(flips, list) or len(flips) < 8 or len(flips) > MEMORY_MAX_MOVES * 2 or len(flips) % 2:
+            return 400, {'error': 'kart hereketleriniň yzygiderliligi nädogry'}
+        matched = set()
+        for offset in range(0, len(flips), 2):
+            first = valid.score_int(flips[offset], 0, 7)
+            second = valid.score_int(flips[offset + 1], 0, 7)
+            if first is None or second is None or first == second:
+                return 400, {'error': 'kart hereketleriniň yzygiderliligi nädogry'}
+            if first in matched or second in matched:
+                return 400, {'error': 'tapylan kart gaýtadan ulanyldy'}
+            if card_keys[first] == card_keys[second]:
+                matched.add(first)
+                matched.add(second)
+        if len(matched) != 8:
+            return 400, {'error': 'ähli kart jübütleri tapylmady'}
         awarded = _award(conn, user_id, 'memory:first', 'memory', 'memory')
 
     elif kind == 'math':

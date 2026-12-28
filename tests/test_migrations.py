@@ -41,11 +41,16 @@ class MigrationTest(unittest.TestCase):
         )
         self.conn.execute("INSERT INTO sessions VALUES ('old', 1000, NULL)")
         raw_code = "BILIM-ABCD-EFGH"
-        digest = access_codes.code_digest(raw_code)
-        self.conn.execute("INSERT INTO access_codes VALUES (1, ?, NULL)", (raw_code,))
-        self.conn.execute("INSERT INTO email_codes VALUES ('student@example.com', ?)", (raw_code,))
-        run_migrations(self.conn, access_codes, 86400000, now=5000)
-        run_migrations(self.conn, access_codes, 86400000, now=6000)
+        previous_pepper = access_codes._pepper_cache
+        access_codes._pepper_cache = "isolated-test-pepper"
+        try:
+            digest = access_codes.code_digest(raw_code)
+            self.conn.execute("INSERT INTO access_codes VALUES (1, ?, NULL)", (raw_code,))
+            self.conn.execute("INSERT INTO email_codes VALUES ('student@example.com', ?)", (raw_code,))
+            run_migrations(self.conn, access_codes, 86400000, now=5000)
+            run_migrations(self.conn, access_codes, 86400000, now=6000)
+        finally:
+            access_codes._pepper_cache = previous_pepper
 
         xp = self.conn.execute("SELECT amount FROM xp_events WHERE user_id=1").fetchone()
         self.assertEqual(xp["amount"], 25)

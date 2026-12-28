@@ -46,6 +46,16 @@ class AuthTest(unittest.TestCase):
         status, _ = self.server.request('GET', '/api/me', token=token)
         self.assertEqual(status, 401, 'çykyşdan soň token işleýär')
 
+    def test_existing_account_login_does_not_send_an_email_code(self):
+        """Täze hasap e-poçta bilen tassyklanýar; soňky giriş parol bilen derrew bolýar."""
+        self.server.login('fast-login@example.com')
+        status, data = self.server.request('POST', '/api/auth', {
+            'identifier': 'fast-login@example.com', 'password': 'Parol12345'})
+        self.assertEqual(status, 200, data)
+        self.assertTrue(data.get('token'))
+        self.assertFalse(data.get('needCode', False))
+        self.assertFalse(data.get('created', True))
+
     def test_wrong_password_and_wrong_code(self):
         self.server.login('wrongpw@example.com')
         status, data = self.server.request('POST', '/api/auth', {

@@ -57,6 +57,7 @@ from app.services.ai import (                                     # noqa: E402
 from app.database_schema import SCHEMA                            # noqa: E402
 from app.database import Database                            # noqa: E402
 from app.database_migrations import run_migrations             # noqa: E402
+from app.database_bootstrap import ensure_compatibility_columns  # noqa: E402
 from app.content_seed import CONTENT_KINDS, CONTENT_SECTION, seed_content  # noqa: E402
 from app.security.permissions import (                            # noqa: E402
     PERM_CATALOG, PERM_IDS, ROLE_PERMS, _perm_lists, effective_perms,
@@ -238,42 +239,7 @@ db = Database(DB_PATH).connect
 def init_db():
     with db() as conn:
         conn.executescript(SCHEMA)
-        cols = {r['name'] for r in conn.execute('PRAGMA table_info(messages)')}
-        if 'kind' not in cols:
-            conn.execute("ALTER TABLE messages ADD COLUMN kind TEXT NOT NULL DEFAULT 'text'")
-        if 'meta' not in cols:
-            conn.execute("ALTER TABLE messages ADD COLUMN meta TEXT NOT NULL DEFAULT '{}'")
-        ucols = {r['name'] for r in conn.execute('PRAGMA table_info(users)')}
-        if 'code' not in ucols:
-            conn.execute('ALTER TABLE users ADD COLUMN code TEXT')
-        if 'perms' not in ucols:
-            conn.execute("ALTER TABLE users ADD COLUMN perms TEXT NOT NULL DEFAULT '{}'")
-        ccols = {r['name'] for r in conn.execute('PRAGMA table_info(content)')}
-        for col, decl in (('owner_id', 'INTEGER'), ('owner_name', 'TEXT'), ('owner_role', 'TEXT')):
-            if col not in ccols:
-                conn.execute('ALTER TABLE content ADD COLUMN %s %s' % (col, decl))
-        acols = {r['name'] for r in conn.execute('PRAGMA table_info(access_codes)')}
-        if acols and 'meta' not in acols:
-            conn.execute("ALTER TABLE access_codes ADD COLUMN meta TEXT NOT NULL DEFAULT '{}'")
-        if acols and 'code_hash' not in acols:
-            conn.execute('ALTER TABLE access_codes ADD COLUMN code_hash TEXT')
-        # Kod hashlary üçin ýeke-täk indeks (köne DB-de sütun goşulandan SOŇ)
-        conn.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_access_codes_hash '
-                     'ON access_codes(code_hash)')
-        ecols = {r['name'] for r in conn.execute('PRAGMA table_info(email_codes)')}
-        if 'access_code' not in ecols:
-            conn.execute('ALTER TABLE email_codes ADD COLUMN access_code TEXT')
-        pcols = {r['name'] for r in conn.execute('PRAGMA table_info(progress)')}
-        if 'rev' not in pcols:
-            conn.execute('ALTER TABLE progress ADD COLUMN rev INTEGER NOT NULL DEFAULT 1')
-        scols = {r['name'] for r in conn.execute('PRAGMA table_info(sessions)')}
-        if 'expires' not in scols:
-            conn.execute('ALTER TABLE sessions ADD COLUMN expires INTEGER')
-        # Indeks sütün goşulandan SOŇ döredilýär (köne DB-de sütün ýok wagty
-        # `executescript(SCHEMA)` şowsuz bolardy).
-        conn.execute('CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id)')
-        conn.execute('CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires)')
-        conn.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_code ON users(code)')
+        ensure_compatibility_columns(conn)
         conn.commit()
         run_migrations(conn, code_svc, cfg.SESSION_TTL_MS)
         seed_content(conn, ROOT, now_ms)

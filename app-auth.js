@@ -603,7 +603,7 @@ if (loginForm) {
     const target = made ? 'welcome' : (pendingView || 'home');
     if (!made) pendingView = '';
     renderAll();
-    showView(target);
+    location.replace('index.html');
   });
 }
 
@@ -635,7 +635,7 @@ async function applyServerSession(res) {
   const target = made ? 'welcome' : (pendingView || 'home');
   if (!made) pendingView = '';
   renderAll();
-  showView(target);
+  location.replace('index.html');
 }
 
 const loginCodeStep = $('#login-code-step');
@@ -755,13 +755,13 @@ if (logoutBtn) logoutBtn.addEventListener('click', async () => {
   closeModal();
   hideLoginCode();
   renderAll();
-  showView('welcome');
+  location.replace('welcome.html');
   toast('Hasabyňyzdan çykdyňyz');
 });
 
 /* Hoş geldiňiz ekranyndaky baş düwme: girişsiz -> Giriş ekrany, girişli -> esas sahypa */
 if (welcomeEnter) welcomeEnter.addEventListener('click', () => {
-  if (!isLoggedIn()) { showView('login'); return; }
+  if (!isLoggedIn()) { location.href = 'login.html'; return; }
   const target = pendingView || 'home';
   pendingView = '';
   showView(target);

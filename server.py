@@ -56,6 +56,8 @@ from app.services.ai import (                                     # noqa: E402
 )
 from app.database_schema import SCHEMA                            # noqa: E402
 from app.database import Database                            # noqa: E402
+from app.database_migrations import run_migrations             # noqa: E402
+from app.content_seed import CONTENT_KINDS, CONTENT_SECTION, seed_content  # noqa: E402
 from app.security.permissions import (                            # noqa: E402
     PERM_CATALOG, PERM_IDS, ROLE_PERMS, _perm_lists, effective_perms,
     user_perms, has_perm, perm_payload, clean_perm_input,
@@ -273,70 +275,13 @@ def init_db():
         conn.execute('CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires)')
         conn.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_code ON users(code)')
         conn.commit()
-        run_migrations(conn)
-        seed_content(conn)
+        run_migrations(conn, code_svc, cfg.SESSION_TTL_MS)
+        seed_content(conn, ROOT, now_ms)
     os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 
 def now_ms():
     return int(time.time() * 1000)
-
-
-# ----------------------------------------------------------------------
-# Migrasiýalar (schema_migrations) — bir gezek işleýän maglumat düzedişleri
-# ----------------------------------------------------------------------
-def run_migrations(conn):
-    applied = {r['version'] for r in conn.execute('SELECT version FROM schema_migrations')}
-    now = int(time.time() * 1000)
-
-    def mark(version):
-        conn.execute('INSERT OR IGNORE INTO schema_migrations(version, applied) VALUES (?, ?)', (version, now))
-
-    # 1: köne `progress.xp` → xp_events ('legacy'); XP indi diňe hadysalardan hasaplanýar
-    if 1 not in applied:
-        for r in conn.execute('SELECT user_id, data FROM progress').fetchall():
-            try:
-                xp = int((json.loads(r['data']) or {}).get('xp') or 0)
-            except Exception:
-                xp = 0
-            if xp > 0:
-                conn.execute(
-                    "INSERT OR IGNORE INTO xp_events(user_id, event_id, kind, amount, entity, created) "
-                    "VALUES (?, ?, 'legacy', ?, '', ?)", (r['user_id'], 'legacy:%d' % r['user_id'], xp, now))
-        mark(1)
-    # 2: demo (nusgaly) ýoklama ýazgylaryny poz — diňe hakyky bellikler galmaly (marked_by=0 → demo)
-    if 2 not in applied:
-        conn.execute('DELETE FROM attendance WHERE marked_by IS NULL OR marked_by = 0')
-        mark(2)
-    # 3: sessiýalara möhlet — köne oturumlara `created + BILIM_SESSION_DAYS` goýulýar
-    if 3 not in applied:
-        conn.execute('UPDATE sessions SET expires = created + ? WHERE expires IS NULL',
-                     (cfg.SESSION_TTL_MS,))
-        mark(3)
-    # 4: access code-lar: plaintext `code` → HMAC-SHA256 `code_hash`, plaintext pozulýar.
-    #    Işjeň kodlar ÖÝ GÜÝJÜNI ÝITIRMEÝÄR (hash şol bir kodyň özi üçin hasaplanýar).
-    #    `email_codes.access_code` (garaşýan giriş) → `id:<access_codes.id>`.
-    if 4 not in applied:
-        for r in conn.execute("SELECT id, code, code_hash FROM access_codes").fetchall():
-            plain = str(r['code'] or '').strip()
-            if plain and not (r['code_hash'] or ''):
-                digest = code_svc.code_digest(plain)
-                # `code` sütüni NOT NULL + UNIQUE — plaintext ýerine `h:<digest>` galýar
-                conn.execute('UPDATE access_codes SET code_hash = ?, code = ? WHERE id = ?',
-                             (digest, 'h:' + digest, r['id']))
-        for r in conn.execute("SELECT email, access_code FROM email_codes "
-                              "WHERE access_code IS NOT NULL AND access_code <> ''").fetchall():
-            ref = str(r['access_code'])
-            if ref.startswith('id:'):
-                continue
-            row = conn.execute('SELECT id FROM access_codes WHERE code_hash = ?',
-                               (code_svc.code_digest(code_svc.normalize_access_code(ref) or ref),)).fetchone()
-            conn.execute('UPDATE email_codes SET access_code = ? WHERE email = ?',
-                         ('id:%d' % row['id'] if row else None, r['email']))
-        mark(4)
-    # 5: köne parol hash-lary (prefixsiz) hereketde goldanýar — parol üýtgände
-    #    ýa-da şowly girişden soň awtomatik täzelenýär, maglumat ýitmeýär.
-    conn.commit()
 
 
 # ----------------------------------------------------------------------
@@ -718,29 +663,7 @@ def save_content(conn, kind, data, cid=None, owner=None):
     if not isinstance(data, dict):
         return None, 'maglumat obýekt bolmaly'
     clean = {k: v for k, v in data.items() if not str(k).startswith('_')}
-    key = str(clean.get('id') or clean.get('name') or clean.get('title') or '')
-    title = str(clean.get('title') or clean.get('name') or '')
-    if not title:
-        return None, 'ady (title) hökman'
-    now = now_ms()
-    payload = json.dumps(clean, ensure_ascii=False)
-    if cid is None:
-        sort = conn.execute('SELECT COALESCE(MAX(sort), 0) + 1 AS n FROM content WHERE kind = ?', (kind,)).fetchone()['n']
-        own = owner or {}
-        owner_id = own.get('id') or clean.get('authorId') or None
-        owner_name = own.get('name') or clean.get('byName') or ''
-        owner_role = own.get('role') or ''
-        cur = conn.execute(
-            'INSERT INTO content(kind, key, title, data, sort, created, updated, owner_id, owner_name, owner_role) '
-            'VALUES (?,?,?,?,?,?,?,?,?,?)',
-            (kind, key, title, payload, int(clean.get('sort') or sort), now, now,
-             owner_id, owner_name, owner_role))
-        conn.commit()
-        return conn.execute('SELECT * FROM content WHERE id = ?', (cur.lastrowid,)).fetchone(), None
-    row = conn.execute('SELECT * FROM content WHERE id = ?', (cid,)).fetchone()
-    if not row:
-        return None, 'ýazgy tapylmady'
-    conn.execute('UPDATE content SET key = ?, title = ?, data = ?, updated = ? WHERE id = ?',
+    key = str(clean.get('id') or clean.gefrom app.content_seed import CONTENT_KINDS, CONTENT_SECTION, seed_contentdated = ? WHERE id = ?',
                  (key, title, payload, now, cid))
     conn.commit()
     return conn.execute('SELECT * FROM content WHERE id = ?', (cid,)).fetchone(), None

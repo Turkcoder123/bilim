@@ -27,7 +27,7 @@ from app.services import xp as xp_svc
 START_KINDS = ('course', 'lesson', 'memory', 'math')
 COMPLETE_KINDS = ('module', 'video', 'collect', 'room', 'event', 'memory', 'math')
 SESSION_TTL_MS = 4 * 3600 * 1000          # bir okuw sessiýasy iň köp 4 sagat
-MATH_MAX_SCORE = 20                        # arifmetikada iň köp dogry jogap çägi
+MATH_QUESTION_COUNT = 10                    # one server challenge contains ten questions
 MEMORY_MAX_MOVES = 200
 
 
@@ -119,7 +119,7 @@ def _new_math_challenge():
     questions = []
     operations = ('+', '-', '×')
     deltas = (-3, -2, -1, 1, 2, 3, 5)
-    for _ in range(10):
+    for _ in range(MATH_QUESTION_COUNT):
         op = secrets.choice(operations)
         a = 2 + secrets.randbelow(18)
         b = 2 + secrets.randbelow(18)
@@ -255,7 +255,7 @@ def complete(conn, user, body):
             return 400, {'error': 'oýun sessiýasy tapylmady — oýny täzeden açyň'}
         if _elapsed_sec(sess) < cfg.XP_GAME_MIN_SEC:
             return 429, {'error': 'oýun entek gutarmady'}
-            moves = valid.score_int(body.get('moves'), 4, MEMORY_MAX_MOVES)
+        moves = valid.score_int(body.get('moves'), 4, MEMORY_MAX_MOVES)
         if moves is None:
             return 400, {'error': 'hereket sany nädogry'}
         awarded = _award(conn, user_id, 'memory:first', 'memory', 'memory')
@@ -270,7 +270,7 @@ def complete(conn, user, body):
         except (TypeError, ValueError, json.JSONDecodeError):
             expected = None
         submitted = body.get('answers')
-        if not isinstance(expected, list) or len(expected) != MATH_MAX_SCORE // 2:
+        if not isinstance(expected, list) or len(expected) != MATH_QUESTION_COUNT:
             return 400, {'error': 'matematika synagy nädogry'}
         if not isinstance(submitted, list) or len(submitted) != len(expected):
             return 400, {'error': 'ähli soraglara jogap iberiň'}

@@ -118,7 +118,6 @@ async function probeServer() {
 
 async function boot() {
   if (rescued) return;
-  if (goDesign(location.hash)) return;
   if (canServer()) {
     const ok = await probeServer();
     if (ok) apiState.mode = 'server';
@@ -160,7 +159,7 @@ async function boot() {
     location.replace('welcome.html'); return;
   }
   if (isLoggedIn() && (isWelcomePage || isLoginPage)) {
-    location.replace('index.html'); return;
+    location.replace('home.html'); return;
   }
   let first = isWelcomePage ? 'welcome' : isLoginPage ? 'login' :
     (VIEW_TITLES[guarded] ? guarded : (isLoggedIn() ? 'home' : 'welcome'));

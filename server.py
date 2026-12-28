@@ -3077,6 +3077,10 @@ class Handler(SimpleHTTPRequestHandler):
         with db() as conn:
             row, err = save_content(conn, 'course', data,
                                     owner={'id': user['id'], 'name': user['name'], 'role': user['role']})
+            if row and int(teacher['id']) != int(user['id']):
+                conn.execute('INSERT OR IGNORE INTO content_shares(content_id, user_id, can_edit, created_by, created) '
+                             'VALUES (?, ?, 1, ?, ?)', (row['id'], teacher['id'], user['id'], now_ms()))
+                conn.commit()
         if err:
             return self._send_json(400, {'error': err})
         log_activity(user, 'content.create', 'course', row['id'], {'title': title},

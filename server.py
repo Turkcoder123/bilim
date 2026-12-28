@@ -9,6 +9,8 @@
     python3 server.py [port]
 """
 import base64
+import calendar
+import datetime
 import hashlib
 import hmac
 import json
@@ -2391,6 +2393,8 @@ class Handler(SimpleHTTPRequestHandler):
                     return self._send_json(200, {'ok': True, 'xp': (res or {}).get('xp', 0),
                                                  'rev': (res or {}).get('rev', 1)})
 
+            if path == '/api/courses/teachers' and method == 'GET':
+                return self.api_course_teachers()
             if path == '/api/courses':
                 if method == 'GET':
                     return self.api_courses()
@@ -2819,6 +2823,23 @@ class Handler(SimpleHTTPRequestHandler):
             # Parol dogry tassyklandy — hashyň parametrlerini açarsyz täzeläp goýýarys
             upgrade_password_hash(pending_rehash, password)
 
+        # Bar bolan hasapda parol eýýäm dogry tassyklandy. E-poçta kody diňe
+        # täze hasap açylanda gerek; her girişde SMTP garaşmasyny döretmeýäris.
+        if row is not None:
+            with db() as conn:
+                if row['role'] != final_role and is_owner:
+                    conn.execute('UPDATE users SET role = ? WHERE id = ?', (final_role, row['id']))
+                    conn.commit()
+                    row = conn.execute('SELECT * FROM users WHERE id = ?', (row['id'],)).fetchone()
+                row = ensure_user_code(conn, row)
+            token = new_session(row['id'])
+            log_activity(row_user(row), 'auth.login', 'user', row['email'],
+                         {'created': False, 'code': 'password'}, self._client_ip())
+            return self._send_json(200, {
+                'token': token, 'created': False,
+                'user': row_user(row), 'data': load_progress(row['id']),
+            })
+
         if not MAIL_ENABLED:
             # SMTP sazlanmadyk — köne usul: kod soramazdan oturum açylýar
             with db() as conn:
@@ -2999,6 +3020,18 @@ class Handler(SimpleHTTPRequestHandler):
         with db() as conn:
             return self._send_json(200, {'courses': content_list(conn, 'course')})
 
+    def api_course_teachers(self):
+        user = self._content_staff('course')
+        if not user:
+            return
+        with db() as conn:
+            if user['role'] == 'teacher':
+                rows = conn.execute("SELECT id, name, email FROM users WHERE id = ? AND role = 'teacher'",
+                                    (user['id'],)).fetchall()
+            else:
+                rows = conn.execute("SELECT id, name, email FROM users WHERE role = 'teacher' ORDER BY name, id").fetchall()
+        return self._send_json(200, {'teachers': [dict(id=int(r['id']), name=r['name'], email=r['email']) for r in rows]})
+
     def api_course_create(self):
         user = self._content_staff('course')
         if not user:
@@ -3011,18 +3044,47 @@ class Handler(SimpleHTTPRequestHandler):
         level = str(body.get('level', 'Başlangyç')).strip()
         try:
             modules = int(body.get('modules', 5))
+            duration_months = int(body.get('durationMonths', 1))
+            raw_start = str(body.get('startAt') or ((str(body.get('startDate') or datetime.date.today().isoformat())) + 'T09:00'))
+            start_at = datetime.datetime.fromisoformat(raw_start)
+            start_date = start_at.date()
         except (TypeError, ValueError):
-            modules = 0
-        if len(title) < 3 or not (1 <= modules <= 12):
-            return self._send_json(400, {'error': 'ady we modul sanyny barlaň'})
+            return self._send_json(400, {'error': 'Kurs senesi ýa-da dowamlylygy nädogry'})
+        if len(title) < 3 or not (1 <= modules <= 12) or not (1 <= duration_months <= 36):
+            return self._send_json(400, {'error': 'ady, modul sanyny (1–12) we dowamlylygy (1–36 aý) barlaň'})
+        # Bitiş güni: başlangyç senesine N aý goşup, bir gün aýyrýarys.
+        month_index = start_date.month - 1 + duration_months
+        end_year = start_date.year + month_index // 12
+        end_month = month_index % 12 + 1
+        end_day = min(start_date.day, calendar.monthrange(end_year, end_month)[1])
+        end_date = datetime.date(end_year, end_month, end_day)
+        end_at = start_at.replace(year=end_year, month=end_month, day=end_day)
+        try:
+            assigned_id = int(body.get('teacherId') or user['id'])
+        except (TypeError, ValueError):
+            return self._send_json(400, {'error': 'Mugallym saýlawy nädogry'})
+        if user['role'] == 'teacher' and assigned_id != int(user['id']):
+            return self._send_json(403, {'error': 'Mugallym diňe özüni belläp biler'})
+        with db() as conn:
+            teacher = conn.execute("SELECT id, name FROM users WHERE id = ? AND role = 'teacher'",
+                                   (assigned_id,)).fetchone()
+        if not teacher:
+            return self._send_json(400, {'error': 'Saýlanan mugallym tapylmady'})
         cid = 'c-' + secrets.token_hex(4)
         data = {'id': cid, 'code': code, 'cat': 'own', 'catName': 'Mugallym döreden', 'catCode': code,
                 'title': title, 'sub': '(Mugallym kursy)', 'band': '', 'level': level, 'modules': modules,
                 'fig': 'book', 'lead': str(body.get('lead', '') or ''), 'text': str(body.get('text', '') or ''),
-                'what': [], 'teachers': [user['name']], 'byName': user['name'], 'authorId': user['id']}
+                'what': [], 'teachers': [teacher['name']], 'teacherIds': [int(teacher['id'])],
+                'startDate': start_date.isoformat(), 'startAt': start_at.isoformat(timespec='minutes'),
+                'durationMonths': duration_months, 'endDate': end_date.isoformat(),
+                'endAt': end_at.isoformat(timespec='minutes'), 'byName': user['name'], 'authorId': user['id']}
         with db() as conn:
             row, err = save_content(conn, 'course', data,
                                     owner={'id': user['id'], 'name': user['name'], 'role': user['role']})
+            if row and int(teacher['id']) != int(user['id']):
+                conn.execute('INSERT OR IGNORE INTO content_shares(content_id, user_id, can_edit, created_by, created) '
+                             'VALUES (?, ?, 1, ?, ?)', (row['id'], teacher['id'], user['id'], now_ms()))
+                conn.commit()
         if err:
             return self._send_json(400, {'error': err})
         log_activity(user, 'content.create', 'course', row['id'], {'title': title},
@@ -3121,6 +3183,8 @@ class Handler(SimpleHTTPRequestHandler):
         user = self._require_user()
         if not user:
             return
+        if user.get('role') != 'student':
+            return self._send_json(403, {'error': 'XP we okuw ösüşi diňe okuwçylar üçin'})
         body = self._read_json()
         with db(immediate=True) as conn:
             status, payload = progress_svc.start(conn, user['id'], body)
@@ -3131,6 +3195,8 @@ class Handler(SimpleHTTPRequestHandler):
         user = self._require_user()
         if not user:
             return
+        if user.get('role') != 'student':
+            return self._send_json(403, {'error': 'XP we okuw ösüşi diňe okuwçylar üçin'})
         body = self._read_json()
         with db(immediate=True) as conn:
             status, payload = progress_svc.complete(conn, user, body)
@@ -3697,10 +3763,12 @@ class Handler(SimpleHTTPRequestHandler):
 
     # ---------- Synaglar: serwer taraply synag sessiýasy (attempt) ----------
     def api_exam_start(self):
-        """Synagy başla: güvenlik kody barlandan soň soraglar (jogapsyz) berilýär."""
+        """Synagy başla: diňe okuwçylar üçin."""
         user = self._require_user()
         if not user:
             return
+        if user.get('role') != 'student':
+            return self._send_json(403, {'error': 'Synaglara diňe okuwçylar gatnaşyp biler'})
         body = self._read_json()
         if not isinstance(body, dict):
             return self._send_json(400, {'error': 'obýekt gerek'})
@@ -3772,10 +3840,12 @@ class Handler(SimpleHTTPRequestHandler):
         return exam_mode(item) == 'formal'
 
     def api_exam_answer(self, aid):
-        """Bir soraga jogap: netije serwerde barlanýar (dogry indeks diňe jogapdan soň)."""
+        """Bir soraga jogap: diňe okuwçylar üçin."""
         user = self._require_user()
         if not user:
             return
+        if user.get('role') != 'student':
+            return self._send_json(403, {'error': 'Synaglara diňe okuwçylar gatnaşyp biler'})
         body = self._read_json()
         if not isinstance(body, dict):
             return self._send_json(400, {'error': 'obýekt gerek'})
@@ -3822,10 +3892,12 @@ class Handler(SimpleHTTPRequestHandler):
         return self._send_json(200, dict({'ok': True}, **res))
 
     def api_exam_finish(self, aid):
-        """Synagy tamamla: netije we XP (diňe iň gowy netijäniň ösüşi üçin) serwerde hasaplanýar."""
+        """Synagy tamamla: diňe okuwçylar üçin."""
         user = self._require_user()
         if not user:
             return
+        if user.get('role') != 'student':
+            return self._send_json(403, {'error': 'Synaglara diňe okuwçylar gatnaşyp biler'})
         with db(immediate=True) as conn:
             at = conn.execute('SELECT * FROM exam_attempts WHERE id = ?', (aid,)).fetchone()
             if not at or int(at['user_id']) != int(user['id']):
@@ -3884,6 +3956,8 @@ class Handler(SimpleHTTPRequestHandler):
         user = self._require_user()
         if not user:
             return
+        if user.get('role') != 'student':
+            return self._send_json(403, {'error': 'XP maglumatlary diňe okuwçylar üçin'})
         with db() as conn:
             rows = conn.execute('SELECT * FROM xp_events WHERE user_id = ? ORDER BY id DESC LIMIT 200',
                                 (user['id'],)).fetchall()
@@ -3917,6 +3991,8 @@ class Handler(SimpleHTTPRequestHandler):
         user = self._require_user()
         if not user:
             return
+        if user.get('role') != 'student':
+            return self._send_json(403, {'error': 'Okuwçy reýtingi diňe okuwçylar üçin'})
         with db() as conn:
             rows = conn.execute(
                 "SELECT u.id, u.name, COALESCE(SUM(x.amount), 0) AS xp FROM users u "
@@ -4207,6 +4283,8 @@ class Handler(SimpleHTTPRequestHandler):
         user = self._require_user()
         if not user:
             return
+        if user.get('role') != 'student':
+            return self._send_json(403, {'error': 'Kursa diňe okuwçylar ýazylyp biler'})
         body = self._read_json()
         with db() as conn:
             row, err = find_access_code(conn, body.get('code', ''))

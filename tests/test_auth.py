@@ -46,6 +46,16 @@ class AuthTest(unittest.TestCase):
         status, _ = self.server.request('GET', '/api/me', token=token)
         self.assertEqual(status, 401, 'çykyşdan soň token işleýär')
 
+    def test_existing_account_login_does_not_send_an_email_code(self):
+        """Täze hasap e-poçta bilen tassyklanýar; soňky giriş parol bilen derrew bolýar."""
+        self.server.login('fast-login@example.com')
+        status, data = self.server.request('POST', '/api/auth', {
+            'identifier': 'fast-login@example.com', 'password': 'Parol12345'})
+        self.assertEqual(status, 200, data)
+        self.assertTrue(data.get('token'))
+        self.assertFalse(data.get('needCode', False))
+        self.assertFalse(data.get('created', True))
+
     def test_wrong_password_and_wrong_code(self):
         self.server.login('wrongpw@example.com')
         status, data = self.server.request('POST', '/api/auth', {
@@ -54,10 +64,12 @@ class AuthTest(unittest.TestCase):
         status, res = self.server.request('POST', '/api/auth', {
             'identifier': 'wrongpw@example.com', 'password': 'Parol12345'})
         self.assertEqual(status, 200)
+        self.assertTrue(res.get('token'))
+        self.assertFalse(res.get('needCode', False))
         status, data = self.server.request('POST', '/api/auth/verify', {
             'email': 'wrongpw@example.com', 'code': '000000'})
-        self.assertEqual(status, 401)
-        self.assertIn('Galan', data['error'])
+        self.assertEqual(status, 400)
+        self.assertIn('tapylmady', data['error'])
 
     def test_code_cannot_be_reused(self):
         status, res = self.server.request('POST', '/api/auth', {

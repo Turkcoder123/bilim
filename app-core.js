@@ -309,14 +309,17 @@ const XP = { enroll: 5, module: 15, quizPer: 10, collect: 10, video: 25, room: 5
    XP diňe serwerde hasaplanýar: hereket `/api/progress/start` bilen açylýar,
    `/api/progress/complete` bilen tassyk edilýär; ösüş dokumany (`/api/data`)
    XP bermeýär. Ýerli (server ýok) režimde köne usul — diňe demo. */
-const xpSessions = { course: '', courseId: '', lesson: '', lessonId: '', memory: '', math: '', mathChallenge: null };
+const xpSessions = { course: '', courseId: '', lesson: '', lessonId: '', memory: '', memoryChallenge: null, math: '', mathChallenge: null };
 
 async function xpStart(kind, id) {
   if (kind === 'math') xpSessions.mathChallenge = null;
+  if (kind === 'memory') xpSessions.memoryChallenge = null;
   if (apiState.mode !== 'server' || !apiState.token) return '';
   try {
     const res = await api('/api/progress/start', { method: 'POST', body: { kind, id: id || '' } });
     if (kind === 'math') xpSessions.mathChallenge = (res && Array.isArray(res.challenge)) ? res.challenge : null;
+    if (kind === 'memory') xpSessions.memoryChallenge = (res && res.challenge && Array.isArray(res.challenge.cards))
+      ? res.challenge : null;
     return (res && res.sid) ? res.sid : '';
   } catch (e) { return ''; }
 }

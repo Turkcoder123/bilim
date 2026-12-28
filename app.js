@@ -1085,6 +1085,8 @@ function syncAccessField() {
   // Kod meýdany girişde öňünden görkezilmeýär; täze staff hasaby üçin
   // serwer kody talap etse meýdança ýalňyşlyk arkaly açylýar.
   if (loginAccessField) loginAccessField.hidden = !accessRevealed;
+  const rolePick = $('#login-role-pick');
+  if (rolePick) rolePick.hidden = !accessRevealed;
   if (loginAccessToggle) loginAccessToggle.hidden = accessRevealed;
 }
 

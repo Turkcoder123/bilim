@@ -169,17 +169,28 @@ class XpTest(unittest.TestCase):
     # ---------- oýunlar ----------
     def test_games_require_session_time_and_bounded_score(self):
         token, _ = self.server.login('xp-games@example.com')
-        sid = self.start(token, 'memory')[1]['sid']
-        status, data = self.complete(token, {'kind': 'memory', 'moves': 12, 'sid': sid})
+
+        def solve_memory(started):
+            by_key = {}
+            for card in started['challenge']['cards']:
+                by_key.setdefault(card['key'], []).append(card['id'])
+            return [card_id for pair in by_key.values() for card_id in pair]
+
+        started = self.start(token, 'memory')[1]
+        sid = started['sid']
+        flips = solve_memory(started)
+        status, data = self.complete(token, {'kind': 'memory', 'flips': flips, 'sid': sid})
         self.assertEqual(status, 429, data)
         time.sleep(1.2)
-        status, data = self.complete(token, {'kind': 'memory', 'moves': 12, 'sid': sid})
+        status, data = self.complete(token, {'kind': 'memory', 'flips': flips, 'sid': sid})
         self.assertEqual(status, 200, data)
         self.assertEqual(data['awarded'], 30)
         # Ikinji gezek -> XP ýok (bir gezeklik hadysa)
-        sid = self.start(token, 'memory')[1]['sid']
+        started = self.start(token, 'memory')[1]
         time.sleep(1.2)
-        self.assertEqual(self.complete(token, {'kind': 'memory', 'moves': 10, 'sid': sid})[1]['awarded'], 0)
+        self.assertEqual(self.complete(token, {
+            'kind': 'memory', 'flips': solve_memory(started), 'sid': started['sid']
+        })[1]['awarded'], 0)
 
         status, started = self.start(token, 'math')
         self.assertEqual(status, 200, started)

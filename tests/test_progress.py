@@ -11,7 +11,7 @@ class ProgressTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.server = TestServer()
+        cls.server = TestServer(BILIM_XP_GAME_MIN_SEC='0')
         row = cls.server.sql("SELECT key, data FROM content WHERE kind = 'course' ORDER BY id LIMIT 1",
                              fetch=True)[0]
         cls.course = json.loads(row['data'])
@@ -62,6 +62,45 @@ class ProgressTest(unittest.TestCase):
                            token=token)
         self.assertEqual(r['awarded'], 0)
         self.assertEqual(self.server.ok('GET', '/api/me', token=token)['data']['xp'], 5 + 30)
+
+    def test_memory_requires_a_valid_move_count(self):
+        token, _ = self.login('memory-proof@example.com')
+        sid = self.server.ok('POST', '/api/progress/start', {'kind': 'memory'}, token=token)['sid']
+        status, data = self.server.request('POST', '/api/progress/complete',
+                                           {'kind': 'memory', 'sid': sid}, token=token)
+        self.assertEqual(status, 400, data)
+        status, data = self.server.request('POST', '/api/progress/complete',
+                                           {'kind': 'memory', 'sid': sid, 'moves': 2}, token=token)
+        self.assertEqual(status, 400, data)
+        result = self.server.ok('POST', '/api/progress/complete',
+                                {'kind': 'memory', 'sid': sid, 'moves': 4}, token=token)
+        self.assertEqual(result['awarded'], 30)
+
+    def test_math_score_is_recomputed_from_server_challenge(self):
+        token, _ = self.login('math-proof@example.com')
+        started = self.server.ok('POST', '/api/progress/start', {'kind': 'math'}, token=token)
+        sid = started['sid']
+        questions = started.get('challenge')
+        self.assertEqual(len(questions), 10)
+        self.assertTrue(all('answer' not in q for q in questions))
+
+        # A forged score with incorrect submitted answers must not grant XP.
+        wrong = []
+        for q in questions:
+            correct = q['a'] + q['b'] if q['op'] == '+' else q['a'] - q['b'] if q['op'] == '-' else q['a'] * q['b']
+            wrong.append(next(option for option in q['options'] if option != correct))
+        result = self.server.ok('POST', '/api/progress/complete',
+                                {'kind': 'math', 'sid': sid, 'score': 20, 'answers': wrong},
+                                token=token)
+        self.assertEqual(result['awarded'], 0)
+        self.assertEqual(result['xp'], 0)
+
+    def test_math_requires_answers_for_each_server_question(self):
+        token, _ = self.login('math-missing@example.com')
+        sid = self.server.ok('POST', '/api/progress/start', {'kind': 'math'}, token=token)['sid']
+        status, data = self.server.request('POST', '/api/progress/complete',
+                                           {'kind': 'math', 'sid': sid, 'score': 20}, token=token)
+        self.assertEqual(status, 400, data)
 
     # ---------- rev / 409 ----------
     def test_stale_revision_returns_409_with_server_copy(self):

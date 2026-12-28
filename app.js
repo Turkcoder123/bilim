@@ -722,8 +722,9 @@ const customEvents = () => (apiState.mode === 'server' ? remote.events : readJSO
 /* Sahiplik: sunucuda `_owner.id` (ýa-da köne `authorId`), ýerli režimde e-poçta. */
 function mineCourses() {
   if (apiState.mode === 'server') {
-    const id = remote.user ? remote.user.id : -1;
-    return customCourses().filter(c => (c._owner && c._owner.id === id) || c.authorId === id);
+    const id = remote.user ? Number(remote.user.id) : -1;
+    return customCourses().filter(c => (c._owner && Number(c._owner.id) === id) ||
+      Number(c.authorId) === id || (Array.isArray(c.teacherIds) && c.teacherIds.map(Number).includes(id)));
   }
   return customCourses().filter(c => c.by === sessionEmail());
 }

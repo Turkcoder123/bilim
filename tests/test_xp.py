@@ -178,15 +178,23 @@ class XpTest(unittest.TestCase):
         time.sleep(1.2)
         self.assertEqual(self.complete(token, {'kind': 'memory', 'moves': 10, 'sid': sid})[1]['awarded'], 0)
 
-        msid = self.start(token, 'math')[1]['sid']
-        # Netije çäginden daşda (0..20) -> 400
+        status, started = self.start(token, 'math')
+        self.assertEqual(status, 200, started)
+        msid = started['sid']
+        questions = started['challenge']
+        # A client score is ignored; the server requires ten individual answers.
         status, data = self.complete(token, {'kind': 'math', 'score': 999, 'sid': msid})
         self.assertEqual(status, 400, data)
-        # Wagt netijä deň däl -> 429
-        status, data = self.complete(token, {'kind': 'math', 'score': 2, 'sid': msid})
+
+        answers = []
+        for index, q in enumerate(questions):
+            correct = q['a'] + q['b'] if q['op'] == '+' else q['a'] - q['b'] if q['op'] == '-' else q['a'] * q['b']
+            answers.append(correct if index < 2 else next(v for v in q['options'] if v != correct))
+        # The 12-second minimum is checked by the server, not by client score.
+        status, data = self.complete(token, {'kind': 'math', 'answers': answers, 'sid': msid})
         self.assertEqual(status, 429, data)
-        time.sleep(2.5)
-        status, data = self.complete(token, {'kind': 'math', 'score': 2, 'sid': msid})
+        self.server.sql('UPDATE progress_sessions SET started = started - 13000 WHERE sid = ?', (msid,))
+        status, data = self.complete(token, {'kind': 'math', 'answers': answers, 'sid': msid})
         self.assertEqual(status, 200, data)
         self.assertEqual(data['awarded'], 10)      # 2 × 5 XP
         self.assertEqual(self.xp(token), 40)

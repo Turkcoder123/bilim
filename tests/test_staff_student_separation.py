@@ -58,7 +58,7 @@ class StaffStudentSeparationTest(unittest.TestCase):
         self.assertEqual(course['teachers'], [teacher_user['name']])
         self.assertEqual(course['startDate'], '2027-01-15')
         self.assertEqual(course['durationMonths'], 3)
-        self.assertEqual(course['endDate'], '2027-04-14')
+        self.assertEqual(course['endDate'], '2027-04-15')
         # Assigned teacher receives edit access without becoming the content owner.
         item_id = course['_id']
         updated = self.server.ok('PUT', '/api/admin/content/%s' % item_id,

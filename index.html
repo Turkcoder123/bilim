@@ -179,7 +179,7 @@
                 <input id="login-pass" name="password" type="password" autocomplete="current-password" placeholder="••••••" aria-describedby="err-login-pass">
                 <p class="err" id="err-login-pass" aria-live="polite"></p>
               </div>
-              <fieldset class="role-pick">
+              <fieldset class="role-pick" id="login-role-pick" hidden>
                 <legend>Hasap döredilende saýlanýan rol</legend>
                 <label class="role-opt">
                   <input type="radio" name="role" value="student" checked>
@@ -1135,7 +1135,20 @@
                 <input id="c-modules" type="number" min="1" max="12" value="5" aria-describedby="err-c-modules">
                 <p class="err" id="err-c-modules" aria-live="polite"></p>
               </div>
-              <div class="form-foot"><button class="btn primary" type="submit">Kursy goş</button></div>
+              <div class="field">
+                <label for="c-teacher">Jogapkär mugallym</label>
+                <select id="c-teacher" required><option value="">Mugallymlar ýüklenýär…</option></select>
+              </div>
+              <div class="field">
+                <label for="c-start-date">Kursyň başlangyç senesi</label>
+                <input id="c-start-date" type="date" required>
+              </div>
+              <div class="field">
+                <label for="c-duration-months">Dowamlylygy (aý)</label>
+                <input id="c-duration-months" type="number" min="1" max="36" value="3" required>
+              </div>
+              <p class="hint">Bitiş senesi başlangyç senesi we dowamlylygy esasynda awtomatik hasaplanar.</p>
+              <div class="form-foot"><button class="btn primary" type="submit">Kursy döret</button></div>
             </form>
           </div>
 

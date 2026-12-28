@@ -40,9 +40,9 @@ class SecurityTest(unittest.TestCase):
         status, _ = self.server.raw_get('/app.js')
         self.assertEqual(status, 200)
         # app.js is now a small entrypoint; feature scripts are loaded in order.
-        for path in ('/app-core.js', '/app-courses.js', '/app-learning.js',
-                     '/app-ai-chat-events.js', '/app-search-admin.js',
-                     '/app-content-attendance.js', '/app-chat-tools.js',
+        for path in ('/app-core.js', '/app-auth.js', '/app-dashboard.js', '/app-courses.js',
+                     '/app-learning.js', '/app-ai-chat-events.js', '/app-search-admin.js',
+                     '/app-content.js', '/app-attendance.js', '/app-chat-tools.js',
                      '/app-attendance-pwa.js'):
             status, body = self.server.raw_get(path)
             self.assertEqual(status, 200, 'frontend module servedilmeli: %s' % path)

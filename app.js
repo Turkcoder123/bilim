@@ -143,15 +143,15 @@ async function boot() {
 
   /* #room / #book / #course / #event boş kontekstde açylmaly däl */
   const hv0 = pageViewAndCode();
+  const page = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
+  const isWelcomePage = page === 'welcome.html';
+  const isLoginPage = page === 'login.html';
   let startView = isLoginPage ? 'login' : isWelcomePage ? 'welcome' : hv0.view;
   const guarded = startView === 'room' ? 'chats'
     : startView === 'book' ? 'library'
       : startView === 'course' ? 'courses'
         : startView === 'event' ? 'events'
           : startView === 'exam' ? 'exams' : startView;
-  const page = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
-  const isWelcomePage = page === 'welcome.html';
-  const isLoginPage = page === 'login.html';
   /* Giriş sayfası dosya adıyla belirlenir; hash yönlendirmesi kullanılmaz. */
   const attLink = hv0.view === 'attendance' && hv0.code;
   const loginCodeLink = !!hv0.code && hv0.view === 'login';

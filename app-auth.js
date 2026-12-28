@@ -603,7 +603,7 @@ if (loginForm) {
     const target = made ? 'welcome' : (pendingView || 'home');
     if (!made) pendingView = '';
     renderAll();
-    location.replace('index.html');
+    location.replace('home.html');
   });
 }
 
@@ -635,7 +635,7 @@ async function applyServerSession(res) {
   const target = made ? 'welcome' : (pendingView || 'home');
   if (!made) pendingView = '';
   renderAll();
-  location.replace('index.html');
+  location.replace('home.html');
 }
 
 const loginCodeStep = $('#login-code-step');

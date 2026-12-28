@@ -96,6 +96,22 @@ class ProgressTest(unittest.TestCase):
         self.assertEqual(result['awarded'], 0)
         self.assertEqual(result['xp'], 0)
 
+    def test_correct_server_challenge_answers_award_expected_xp(self):
+        token, _ = self.login('math-correct@example.com')
+        started = self.server.ok('POST', '/api/progress/start', {'kind': 'math'}, token=token)
+        sid = started['sid']
+        self.server.sql('UPDATE progress_sessions SET started = started - 20000 WHERE sid = ?', (sid,))
+        questions = started['challenge']
+        answers = [
+            q['a'] + q['b'] if q['op'] == '+' else
+            q['a'] - q['b'] if q['op'] == '-' else q['a'] * q['b']
+            for q in questions
+        ]
+        result = self.server.ok('POST', '/api/progress/complete',
+                                {'kind': 'math', 'sid': sid, 'answers': answers}, token=token)
+        self.assertEqual(result['awarded'], 50)
+        self.assertEqual(result['xp'], 50)
+
     def test_math_requires_answers_for_each_server_question(self):
         token, _ = self.login('math-missing@example.com')
         sid = self.server.ok('POST', '/api/progress/start', {'kind': 'math'}, token=token)['sid']

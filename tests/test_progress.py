@@ -51,15 +51,35 @@ class ProgressTest(unittest.TestCase):
         # Diňe ýazylma XP-si (5) — modullar üçin XP ýok
         self.assertEqual(res, 5, 'ösüş dokumanyndan XP berilýär: %r' % res)
         sid = self.server.ok('POST', '/api/progress/start',
-                             {'kind': 'course', 'id': self.course_id}, token=token)['sid']
-        for idx in (0, 1):
-            r = self.server.ok('POST', '/api/progress/complete',
-                               {'kind': 'module', 'id': self.course_id, 'index': idx, 'sid': sid},
-                               token=token)
-            self.assertEqual(r['awarded'], 15)
+                              {'kind': 'course', 'id': self.course_id}, token=token)['sid']
+        self.server.sql('UPDATE progress_sessions SET started = started - 20000 WHERE sid = ?', (sid,))
+        r = self.server.ok('POST', '/api/progress/complete',
+                           {'kind': 'module', 'id': self.course_id, 'index': 0, 'sid': sid},
+                           token=token)
+        self.assertEqual(r['awarded'], 15)
+
+        # A second session cannot be used to claim another module immediately.
+        sid2 = self.server.ok('POST', '/api/progress/start',
+                              {'kind': 'course', 'id': self.course_id}, token=token)['sid']
+        self.server.sql('UPDATE progress_sessions SET started = started - 20000 WHERE sid = ?', (sid2,))
+        status, data = self.server.request(
+            'POST', '/api/progress/complete',
+            {'kind': 'module', 'id': self.course_id, 'index': 1, 'sid': sid2}, token=token)
+        self.assertEqual(status, 429, data)
+
+        user_id = self.server.ok('GET', '/api/me', token=token)['user']['id']
+        self.server.sql(
+            "UPDATE xp_events SET created = created - 20000 "
+            "WHERE user_id = ? AND kind = 'module' AND entity = ?",
+            (user_id, self.course_id),
+        )
+        r = self.server.ok('POST', '/api/progress/complete',
+                           {'kind': 'module', 'id': self.course_id, 'index': 1, 'sid': sid2},
+                           token=token)
+        self.assertEqual(r['awarded'], 15)
         # Gaýtadan ibermek XP goşmaýar
         r = self.server.ok('POST', '/api/progress/complete',
-                           {'kind': 'module', 'id': self.course_id, 'index': 1, 'sid': sid},
+                           {'kind': 'module', 'id': self.course_id, 'index': 1, 'sid': sid2},
                            token=token)
         self.assertEqual(r['awarded'], 0)
         self.assertEqual(self.server.ok('GET', '/api/me', token=token)['data']['xp'], 5 + 30)

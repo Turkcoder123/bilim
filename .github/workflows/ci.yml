@@ -38,7 +38,7 @@ jobs:
           node-version: '20'
       - name: JS sintaksis barlagy
         run: |
-          for f in app.js app-core.js app-courses.js app-learning.js app-ai-chat-events.js app-search-admin.js app-content-attendance.js app-chat-tools.js app-attendance-pwa.js courses.js books.js qr.js sw.js tools/*.mjs; do
+          for f in app.js app-core.js app-auth.js app-dashboard.js app-courses.js app-learning.js app-ai-chat-events.js app-search-admin.js app-content.js app-attendance.js app-chat-tools.js app-attendance-pwa.js courses.js books.js qr.js sw.js tools/*.mjs; do
             node --check "$f"
           done
       - name: Dizaýn barlagy (üýtgedilmeýän bar)

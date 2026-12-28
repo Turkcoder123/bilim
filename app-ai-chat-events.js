@@ -320,7 +320,8 @@ function shuffle(list) {
 function newMemory(serverCards) {
   const source = Array.isArray(serverCards) && serverCards.length === 8
     ? serverCards : shuffle(MEM_KEYS.concat(MEM_KEYS)).map((key, i) => ({ id: i, key }));
-  const deck = source.map(card => ({ id: Number(card.id), key: card.key, open: false, matched: false }));
+  const deck = source.slice().sort((a, b) => Number(a.id) - Number(b.id))
+    .map(card => ({ id: Number(card.id), key: card.key, open: false, matched: false }));
   mem = { deck, first: null, lock: false, moves: 0, flips: [], won: false };
 }
 

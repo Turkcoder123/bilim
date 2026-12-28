@@ -50,15 +50,17 @@ class StaffStudentSeparationTest(unittest.TestCase):
             'level': 'Orta',
             'modules': 4,
             'teacherId': teacher_user['id'],
-            'startDate': '2027-01-15',
+            'startAt': '2027-01-15T09:00',
             'durationMonths': 3,
         }, token=self.owner, expect=201)
         course = res['course']
         self.assertEqual(course['teacherIds'], [teacher_user['id']])
         self.assertEqual(course['teachers'], [teacher_user['name']])
         self.assertEqual(course['startDate'], '2027-01-15')
+        self.assertEqual(course['startAt'], '2027-01-15T09:00')
         self.assertEqual(course['durationMonths'], 3)
         self.assertEqual(course['endDate'], '2027-04-15')
+        self.assertEqual(course['endAt'], '2027-04-15T09:00')
         # Assigned teacher receives edit access without becoming the content owner.
         item_id = course['_id']
         updated = self.server.ok('PUT', '/api/admin/content/%s' % item_id,
@@ -73,7 +75,7 @@ class StaffStudentSeparationTest(unittest.TestCase):
             'title': 'Forbidden assignment',
             'modules': 2,
             'teacherId': other_user['id'],
-            'startDate': '2027-02-01',
+            'startAt': '2027-02-01T10:30',
             'durationMonths': 2,
         }, token=teacher)
         self.assertEqual(status, 403, data)

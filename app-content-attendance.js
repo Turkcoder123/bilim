@@ -1,3 +1,4 @@
+/* --- Mazmun (DB) CRUD: kurs, sapak, synag, çäre, kitap, oýun, otag --- */
 const CT_KINDS = [['course', 'Kurslar'], ['lesson', 'Wideo sapaklar'], ['exam', 'Synaglar'], ['event', 'Çäreler'], ['book', 'Kitaplar'], ['game', 'Kiçi oýunlar'], ['room', 'Çat otaglar']];
 const CT_SECTION = { course: 'courses', lesson: 'lessons', exam: 'exams', event: 'events', book: 'books', game: 'games', room: 'rooms' };
 const CONTENT_SCHEMA = {
@@ -1128,4 +1129,3 @@ function bindChatForm() {
   }
 }
 
-/* ---------- Goşmaça gurallar: ýükleme, paneller, ses ýazgy ---------- */

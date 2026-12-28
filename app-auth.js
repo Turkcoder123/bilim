@@ -111,7 +111,7 @@ function mineEvents() {
 function applyContent(c) {
   if (!c || typeof c !== 'object') return;
   if (Array.isArray(c.courses) && c.courses.length) { COURSES = []; remote.courses = c.courses; }
-  if (Array.isArray(c.events)) { EVENTS = []; remote.events = c.events; }
+  if (Array.isArray(c.events)) { remote.events = c.events; }
   if (Array.isArray(c.lessons) && c.lessons.length) {
     LESSONS = c.lessons.map(l => ({ id: l.id || ('l' + l._id), title: l.title, sub: l.sub || '', webm: l.webm || '', mp4: l.mp4 || '' }));
   }
@@ -137,13 +137,17 @@ function applyContent(c) {
 }
 
 const allCourses = () => COURSES.concat(customCourses());
+/* Hakyky çäre bar bolsa diňe hakyky ýazgylary görkez; ýok bolsa demo nusgalaryny görkez. */
 const allEvents = () => {
+  const actual = customEvents();
+  const source = actual.length ? actual : EVENTS.map(event => Object.assign({}, event, { _mock: true }));
   const merged = new Map();
-  [...EVENTS, ...customEvents()].forEach(event => {
+  source.forEach(event => {
     if (!event) return;
     const title = String(event.title || event.name || '').trim().toLocaleLowerCase();
     const date = String(event.date || '').trim().toLocaleLowerCase();
-    const key = title + '|' + date;
+    const id = event._id || event.id || '';
+    const key = id ? 'id:' + id : title + '|' + date;
     if (title) merged.set(key, event);
   });
   return Array.from(merged.values());

@@ -1,0 +1,199 @@
+name: Deploy
+
+# main üýtgände: synaglar → geçse awtomatik deploy (GitHub Actions → SSH + rsync → /root/bilim)
+# Goşmaça: Actions → Deploy → "Run workflow" bilen el bilen hem işledip bolýar.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Bir wagtda diňe bir deploy; yzly-yzyna iki push bolsa nobat bilen işleýär
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Synaglar (deploy şerti)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Sintaksis barlagy (compileall)
+        run: python -m compileall -q server.py app tests tools
+      - name: Python synaglary (wagtlaýyn DB, hakyky bilim.db däl)
+        run: python -m unittest discover -s tests -p 'test_*.py' -v
+        env:
+          BILIM_ENV: development
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: JS sintaksis + dizaýn barlagy
+        run: |
+          for f in app.js courses.js books.js qr.js sw.js tools/*.mjs; do
+            node --check "$f"
+          done
+          node tools/check_designs.mjs
+
+  deploy:
+    name: Sunucuya deploy (SSH + rsync)
+    needs: test
+    # Diňe main şahasyndan deploy edilýär (başga şahadan workflow_dispatch bolsa geçmez)
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      SSH_HOST: ${{ secrets.BILIM_SSH_HOST }}
+      SSH_USER: ${{ secrets.BILIM_SSH_USER }}
+      SSH_PORT: ${{ secrets.BILIM_SSH_PORT }}
+      SSH_KEY: ${{ secrets.BILIM_SSH_KEY }}
+      SSH_KNOWN_HOSTS: ${{ secrets.BILIM_SSH_KNOWN_HOSTS }}
+      # Islege görä: berilse /etc/bilim.env bilen birleşdirilýär (berilmese degilmeýär)
+      AI_KEY: ${{ secrets.BILIM_AI_KEY }}
+      SMTP_HOST: ${{ secrets.BILIM_SMTP_HOST }}
+      SMTP_PORT: ${{ secrets.BILIM_SMTP_PORT }}
+      SMTP_USER: ${{ secrets.BILIM_SMTP_USER }}
+      SMTP_PASS: ${{ secrets.BILIM_SMTP_PASS }}
+      MAIL_FROM: ${{ secrets.BILIM_MAIL_FROM }}
+      OWNER_EMAIL: ${{ secrets.BILIM_OWNER_EMAIL }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Gerekli secret-lary barlamak
+        run: |
+          missing=0
+          if [ -z "$SSH_KEY" ]; then echo "::error::BILIM_SSH_KEY secret goşulmady"; missing=1; fi
+          if [ -z "$SSH_HOST" ]; then echo "::error::BILIM_SSH_HOST secret goşulmady"; missing=1; fi
+          if [ "$missing" != 0 ]; then
+            echo "GitHub → Settings → Secrets and variables → Actions bölümini dolduryň (docs/DEPLOYMENT.md, 12-nji bölüm)."
+            exit 1
+          fi
+
+      - name: SSH sazlamasy (key + known_hosts)
+        run: |
+          mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
+          printf '%s\n' "$SSH_KEY" > "$HOME/.ssh/id_deploy"
+          chmod 600 "$HOME/.ssh/id_deploy"
+          port="${SSH_PORT:-22}"
+          if [ -n "$SSH_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          else
+            ssh-keyscan -p "$port" -t ed25519 "$SSH_HOST" > "$HOME/.ssh/known_hosts" 2>/dev/null
+          fi
+          chmod 644 "$HOME/.ssh/known_hosts"
+          echo "known_hosts setirleri: $(wc -l < "$HOME/.ssh/known_hosts")"
+
+      - name: Ätiýaçlyk (DB backup, uzakda)
+        run: |
+          ssh -i "$HOME/.ssh/id_deploy" -p "${SSH_PORT:-22}" \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -o BatchMode=yes \
+            "${SSH_USER:-root}@$SSH_HOST" \
+            'set -e; cd /root/bilim && python3 tools/backup_db.py; ls -t /root/backup/bilim-db-*.sqlite 2>/dev/null | head -1'
+
+      - name: Kody göndermek (rsync — DB, uploads, açarlar korunýar)
+        run: |
+          ssh_cmd="ssh -i $HOME/.ssh/id_deploy -p ${SSH_PORT:-22} -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts -o BatchMode=yes"
+          rsync -az --delete \
+            -e "$ssh_cmd" \
+            --exclude '.git/' --exclude '.agents/' --exclude '.env' \
+            --exclude '__pycache__/' --exclude '*.pyc' \
+            --exclude 'bilim.db*' --exclude '*.bak' --exclude '*.log' \
+            --exclude 'uploads/' --exclude '*.local.json' \
+            --exclude 'skills-lock.json' --exclude '.DS_Store' \
+            ./ "${SSH_USER:-root}@$SSH_HOST:/root/bilim/"
+
+      - name: Açarlary /etc/bilim.env bilen birleşdirmek (islege görä)
+        run: |
+          tmp="$(mktemp)"
+          add() { if [ -n "${2:-}" ]; then printf '%s=%s\n' "$1" "$2" >> "$tmp"; fi; }
+          add BILIM_AI_KEY "$AI_KEY"
+          add BILIM_SMTP_HOST "$SMTP_HOST"
+          add BILIM_SMTP_PORT "$SMTP_PORT"
+          add BILIM_SMTP_USER "$SMTP_USER"
+          add BILIM_SMTP_PASS "$SMTP_PASS"
+          add BILIM_MAIL_FROM "$MAIL_FROM"
+          add BILIM_OWNER_EMAIL "$OWNER_EMAIL"
+          if [ ! -s "$tmp" ]; then
+            echo "Env secret-lary berilmedi → /etc/bilim.env üýtgedilmedi (serwerdäki bahalar galýar)."
+            rm -f "$tmp"
+            exit 0
+          fi
+          port="${SSH_PORT:-22}"
+          scp -i "$HOME/.ssh/id_deploy" -P "$port" \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -o BatchMode=yes \
+            "$tmp" "${SSH_USER:-root}@$SSH_HOST:/root/bilim-env.new"
+          rm -f "$tmp"
+          ssh -i "$HOME/.ssh/id_deploy" -p "$port" \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -o BatchMode=yes \
+            "${SSH_USER:-root}@$SSH_HOST" 'python3 -' <<'PY'
+          import os
+          new = {}
+          with open('/root/bilim-env.new', encoding='utf-8') as fh:
+              for line in fh:
+                  line = line.strip()
+                  if not line or line.startswith('#') or '=' not in line:
+                      continue
+                  key, val = line.split('=', 1)
+                  new[key.strip()] = val
+          path = '/etc/bilim.env'
+          lines = []
+          if os.path.exists(path):
+              with open(path, encoding='utf-8') as fh:
+                  lines = fh.read().splitlines()
+          out, seen = [], set()
+          for line in lines:
+              key = line.split('=', 1)[0].strip() if ('=' in line and not line.lstrip().startswith('#')) else None
+              if key in new:
+                  out.append(key + '=' + new[key])
+                  seen.add(key)
+              else:
+                  out.append(line)
+          for key, val in new.items():
+              if key not in seen:
+                  out.append(key + '=' + val)
+          fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+          with os.fdopen(fd, 'w', encoding='utf-8') as fh:
+              fh.write('\n'.join(out) + '\n')
+          os.chmod(path, 0o600)
+          os.remove('/root/bilim-env.new')
+          print('env birleşdirildi:', ', '.join(sorted(new)))
+          PY
+
+      - name: Restart + saglyk barlagy (uzakda)
+        run: |
+          ssh -i "$HOME/.ssh/id_deploy" -p "${SSH_PORT:-22}" \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -o BatchMode=yes \
+            "${SSH_USER:-root}@$SSH_HOST" "printf '%s\n' '$GITHUB_SHA' > /root/bilim-deployed-commit; set -e
+              chown -R root:root /root/bilim
+              systemctl restart bilim
+              systemctl is-active bilim
+              ok=0
+              for i in 1 2 3 4 5 6 7 8 9 10; do
+                sleep 1
+                if curl -sf -m 3 http://127.0.0.1:1234/api/health; then ok=1; break; fi
+              done
+              if [ \"\$ok\" != 1 ]; then
+                echo 'SAGLIK KONTROLU BASARISYZ'
+                journalctl -u bilim -n 30 --no-pager
+                exit 1
+              fi
+              echo"
+
+      - name: Jemi (step summary)
+        run: |
+          health=$(ssh -i "$HOME/.ssh/id_deploy" -p "${SSH_PORT:-22}" \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -o BatchMode=yes \
+            "${SSH_USER:-root}@$SSH_HOST" 'curl -s -m 5 http://127.0.0.1:1234/api/health' || true)
+          {
+            echo "### Deploy üstünlikli ✅"
+            echo ""
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Commit | \`$GITHUB_SHA\` |"
+            echo "| Sunucu | \`${SSH_USER:-root}@$SSH_HOST\` → \`/root/bilim\` |"
+            echo "| Saglyk | \`$health\` |"
+          } >> "$GITHUB_STEP_SUMMARY"

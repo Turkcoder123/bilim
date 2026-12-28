@@ -228,3 +228,64 @@ Migrasiýa #4 (access code-lary hashlemek) ilkinji restartda awtomatik işleýä
 öz güýjünde galýar, ýöne admin panelinde köne kodlaryň **plaintext-i görkezilmez** (diňe
 `BILIM-••••-••••`). Täze kod döredilende bir gezek görkezilýär — ýazyp almaly.
 
+
+## 12. CI/CD — GitHub Actions bilen awtomatik deploy
+
+`.github/workflows/deploy.yml`: `main` şahasyna her push bolanda **öň synaglar, soň awtomatik
+deploy**. Iş tertibi:
+
+1. **`test`** — `compileall`, ähli Python synaglary (`tests/test_*.py`), JS sintaksis +
+   dizaýn barlagy. Geçmese deploy **bolmaýar**.
+2. **`deploy`** — `BILIM_SSH_KEY` bilen SSH:
+   1. uzakda `python3 tools/backup_db.py` (ätiýaçlyk, `/root/backup/`);
+   2. `rsync --delete` bilen kod `/root/bilim`-e göçürilýär;
+   3. `/etc/bilim.env` (islege görä) birleşdirilýär;
+   4. `systemctl restart bilim` + `http://127.0.0.1:1234/api/health` barlagy.
+   Şowsuz bolsa job gyzyl bolýar we `journalctl -u bilim -n 30` çap edilýär.
+
+**Üýtgemeýän zatlar (rsync-den geçmeýär):** `bilim.db*`, `uploads/`, `*.local.json`, `.env`,
+`*.log`, `*.bak`, `__pycache__/`, `.git/`, `skills-lock.json`.
+
+Bir wagtda diňe bir deploy işleýär (`concurrency: deploy-production`). El bilen işletmek:
+Actions → **Deploy** → *Run workflow* (ýa-da lokalda `bash deploy/push.sh`).
+Uzakda haýsy commit-iň işleýändigini `cat /root/bilim-deployed-commit` görkezýär.
+
+### GitHub secret-lary (Settings → Secrets and variables → Actions)
+
+Hökman:
+
+| Secret | Bahasy |
+|---|---|
+| `BILIM_SSH_KEY` | Deploy SSH açarynyň **ähli mazmuny**: `cat ~/.ssh/id_bilim_vps` |
+| `BILIM_SSH_HOST` | `172.86.81.99` |
+
+Maslahat berilýär (boş goýsaňyz deslapky baha ulanylýar):
+
+| Secret | Deslapky |
+|---|---|
+| `BILIM_SSH_USER` | `root` |
+| `BILIM_SSH_PORT` | `22` |
+| `BILIM_SSH_KNOWN_HOSTS` | `ssh-keyscan -t ed25519 172.86.81.99` çykyşy (berilmesä runner her gezek özi `ssh-keyscan` edýär) |
+
+Islege görä — berilse `/etc/bilim.env` bilen birleşdirilýär. Diňe **berlen** açarlar
+täzelenýär, galan setirler (`BILIM_CODE_PEPPER` we ş.m.) üýtgemeýär; hiç biri berilmesä
+`/etc/bilim.env` asla üýtgedilmeýär:
+
+`BILIM_AI_KEY`, `BILIM_SMTP_HOST`, `BILIM_SMTP_PORT`, `BILIM_SMTP_USER`, `BILIM_SMTP_PASS`,
+`BILIM_MAIL_FROM`, `BILIM_OWNER_EMAIL`
+
+Mysal (GitHub CLI bar bolsa):
+
+```sh
+gh secret set BILIM_SSH_KEY < ~/.ssh/id_bilim_vps
+gh secret set BILIM_SSH_HOST --body 172.86.81.99
+gh secret set BILIM_SSH_KNOWN_HOSTS --body "$(ssh-keyscan -t ed25519 172.86.81.99 2>/dev/null)"
+```
+
+Barlamak: Actions → **Deploy** → iň soňky iş; ýa-da uzakda:
+
+```sh
+cat /root/bilim-deployed-commit                      # işleýän commit
+systemctl is-active bilim && curl -s http://127.0.0.1:1234/api/health
+```
+

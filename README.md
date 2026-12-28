@@ -608,6 +608,10 @@ ssh bilimvps 'bash -s -- 172.86.81.99.sslip.io' < deploy/setup-https.sh
 # her güncelleme: kodu gönder + servisi yeniden başlat (DB/upload korunur)
 bash deploy/push.sh
 
+# otomatik (CI/CD): main'e push → GitHub Actions "Deploy" workflow'u testlerden sonra sunucuya kurar
+# gerekli secret'lar: BILIM_SSH_KEY, BILIM_SSH_HOST (+ islege görä BILIM_SSH_USER/PORT/KNOWN_HOSTS)
+# jikme-jik: docs/DEPLOYMENT.md → 12-nji bölüm
+
 # DB-ni arassalamak (ýazgylary pozup täzeden başlamak): öň uzakda ätiýaçlyk, soň DB faýllaryny aýyr
 ssh bilimvps 'systemctl stop bilim; mkdir -p /root/backup; mv /root/bilim/bilim.db* /root/backup/ 2>/dev/null; systemctl start bilim'
 ```
